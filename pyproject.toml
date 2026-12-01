@@ -1,0 +1,21 @@
+[project]
+name = "minpol"
+version = "0.1.0"
+description = "MinPol: minimizar la polarización con MiniZinc y una interfaz gráfica"
+requires-python = ">=3.12"
+dependencies = [
+    "pywebview",
+    "qtpy",
+    "PyQt6",
+    "PyQt6-WebEngine",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["pruebas"]

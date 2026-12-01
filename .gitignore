@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+/DatosProyecto.dzn
+informe/*.aux
+informe/*.log
+informe/*.out
+informe/*.toc
+informe/*.fls
+informe/*.fdb_latexmk
+informe/*.synctex.gz

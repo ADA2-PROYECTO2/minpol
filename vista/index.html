@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>MinPol</title>
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<h1>MinPol: minimizar la polarización</h1>
+<section>
+  <h2>Entrada</h2>
+  <button id="btn-cargar">Cargar archivo</button>
+  <div class="grid">
+    <label>n (personas) <input id="n" type="number" min="1" value="5"></label>
+    <label>m (opiniones) <input id="m" type="number" min="1" value="5"></label>
+    <label>ct (costo total máximo) <input id="ct" type="number" step="any" value="0"></label>
+    <label>MaxMovs (movimientos máximos) <input id="max_movs" type="number" min="0" value="0"></label>
+  </div>
+  <label>p (personas por opinión, separadas por coma) <input id="p" type="text"></label>
+  <label>v (valores de las opiniones) <input id="v" type="text"></label>
+  <label>ce (costos extra) <input id="ce" type="text"></label>
+  <h3>Costos de desplazamiento</h3>
+  <table id="costos"></table>
+</section>
+<section>
+  <label>Solver
+    <select id="solver">
+      <option>cbc</option>
+      <option>gecode</option>
+      <option>highs</option>
+    </select>
+  </label>
+  <button id="btn-ejecutar">Ejecutar</button>
+</section>
+<section id="resultados" hidden>
+  <h2>Resultados</h2>
+  <p id="mensaje"></p>
+  <div id="detalle">
+    <h3>Matriz x (de la fila i a la columna j)</h3>
+    <table id="matriz-x"></table>
+    <p>Distribución final: <span id="distribucion"></span></p>
+    <p>Polarización: <span id="polarizacion"></span></p>
+    <p>Costo: <span id="costo"></span></p>
+    <p>Movimientos: <span id="movimientos"></span></p>
+    <p>Estado: <span id="estado"></span> (<span id="tiempo"></span> s)</p>
+  </div>
+</section>
+<script src="js/app.js"></script>
+</body>
+</html>
