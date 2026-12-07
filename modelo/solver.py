@@ -41,6 +41,7 @@ def resolver(ruta_dzn, modelo="Proyecto.mzn", solver="cbc", timeout_s=60):
             continue
         if msg.get("type") == "solution":
             x = msg["output"]["json"]["x"]
+            estado = "SATISFIED"
         elif msg.get("type") == "status":
             estado = msg["status"]
         elif msg.get("type") == "error":
