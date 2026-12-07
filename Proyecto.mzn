@@ -49,5 +49,32 @@ constraint costoTotal <= ct;
 var int: movs = sum(i, j in OP)(abs(j - i) * x[i,j]);
 constraint movs <= MaxMovs;
 
+% Mediana: valor de la persona central inferior, la de posición (n-1) div 2 (contando
+% desde 0) al ordenar a las personas por el valor de su opinión. Es la misma definición
+% de mediana() en modelo/polarizacion.py. Con t = (n+1) div 2, la opinión k es la
+% mediana si hay menos de t personas con valor menor y al menos t con valor <= v[k].
+% Se compara por valor (no por índice), así que no exige que v esté ordenado.
+int: t = (n + 1) div 2;
+constraint forall(kk in OP)(
+  k = kk -> (    sum(i in OP where v[i] <  v[kk])(pf[i]) <  t
+              /\ sum(i in OP where v[i] <= v[kk])(pf[i]) >= t ));
+
+% polarización final: Pol = sum_i pf[i] * |v[i] - v[k]|
+float: maxPol = int2float(n) * (max(v) - min(v));   % cota superior de la polarización
+var 0.0..maxPol: polarizacion;
+constraint forall(kk in OP)(
+  k = kk -> polarizacion = sum(i in OP)(abs(v[i] - v[kk]) * int2float(pf[i])));
+
 % Función objetivo
-solve satisfy;
+solve minimize polarizacion;
+
+% Salida
+output [
+  "Polarizacion: ", show_float(0, 4, polarizacion), "\n",
+  "Mediana: opinion ", show(k), " (valor ", show(v[fix(k)]), ")\n",
+  "Costo: ", show_float(0, 3, costoTotal), " (max ", show(ct), ")\n",
+  "Movimientos: ", show(movs), " (max ", show(MaxMovs), ")\n",
+  "Distribucion final: ", show(pf), "\n",
+  "x (fila = origen, columna = destino, diagonal = se quedan):\n"
+] ++
+[ show(x[i,j]) ++ if j == m then "\n" else " " endif | i, j in OP ];
