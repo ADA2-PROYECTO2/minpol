@@ -1,27 +1,99 @@
-\documentclass[11pt]{article}
+\documentclass[11pt,letterpaper]{article}
 \usepackage[utf8]{inputenc}
-\usepackage[spanish]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
 \usepackage{hyperref}
 
-\title{MinPol: minimizar la polarización}
-\author{Análisis de Algoritmos II}
-\date{}
+\title{MinPol: minimizar la polarización presente en una población\\[0.5em]
+\large Proyecto II --- Análisis de Algoritmos II}
+\author{Santiago Arias Rojas \and Sebastián Calvo Carvajal \and Sebastian Rubio Piedrahita}
+\date{Diciembre de 2026}
 
 \begin{document}
 \maketitle
+\tableofcontents
+\newpage
 
+% =====================================================================
 \section{El modelo}
+% Descripción del modelo en notación formal y justificación de su
+% adecuación al problema (sección 3.2 del enunciado).
 
+\subsection{Parámetros}
+% n, m, p_i, v_i, ce_i, c_{i,j}, ct, MaxMovs (sección 2.3).
+
+\subsection{Variables de decisión}
+% x_{i,j}: personas que pasan de la opinión i a la j; x_{i,i}: las que se quedan.
+
+\subsection{Variables auxiliares}
+% pf_j: distribución final; k: índice de la opinión mediana.
+
+\subsection{Restricciones}
+% Conservación, costo total, movimientos máximos.
+
+\subsection{Definición de la mediana}
+% Definición elegida y su justificación para n par.
+
+\subsection{Función objetivo}
+% Pol = sum_i pf_i |v_i - mediana|.
+
+\subsection{Adecuación del modelo al problema}
+% Por qué cada restricción corresponde a una regla del enunciado.
+
+\subsection{Ejemplo de la sección 2.4}
+% Tres salidas válidas con su polarización y una solución óptima.
+
+% =====================================================================
 \section{Detalles importantes de implementación}
+% Sin código (sección 3.2 del enunciado).
 
+\subsection{Linealización de la mediana y del valor absoluto}
+
+\subsection{Solver elegido}
+
+\subsection{Interfaz gráfica}
+
+% =====================================================================
 \section{Análisis de los árboles generados}
+% Issue #9.
 
+\subsection{Funcionamiento de Branch and Bound}
+
+\subsection{Ejemplo pequeño resuelto a mano}
+
+\subsection{Ejemplos grandes con el visualizador de MiniZinc}
+
+% =====================================================================
 \section{Pruebas}
+% Issues #7 y #8.
 
+\subsection{Procedimiento}
+
+\subsection{Instancias del proyecto (DatosProyecto)}
+
+\subsection{Instancias propias (MisInstancias)}
+
+% =====================================================================
 \section{Análisis}
+% Tablas, gráficos e indicadores; variación según tamaño y naturaleza
+% de los datos (sección 3.2 del enunciado).
 
+\subsection{Resultados frente a los valores esperados}
+
+\subsection{Tiempo de ejecución según el tamaño de la instancia}
+
+\subsection{Comparación entre solvers}
+
+% =====================================================================
 \section{Video explicativo de la interfaz gráfica}
+% Issue #11: enlace al video.
 
+% =====================================================================
 \section{Conclusiones}
 
 \end{document}
