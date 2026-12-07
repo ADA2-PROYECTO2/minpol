@@ -4,16 +4,17 @@ from dataclasses import dataclass
 
 @dataclass
 class Instancia:
-    n: int
-    m: int
-    p: list[int]
-    v: list[float]
-    ce: list[float]
-    c: list[list[float]]
-    ct: float
-    max_movs: int
+    n: int                      # num de personas
+    m: int                      # num de opiniones
+    p: list[int]                # distribucipn de las personas por opinion
+    v: list[float]              # valores de las opiniones (rango entre 0 y 1)
+    ce: list[float]             # costos extras de las opiniones (si antes no tenian seguidores por asi decirles)
+    c: list[list[float]]        # costos unitarios de mover una persona de la op i a la op j
+    ct: float                   # limitador de cuanto es el costo maximo que se puede asumir
+    max_movs: int               # limitador de cuantos son los movimientos maximos que se pueden asumir
 
 
+# no comentaré estas funciones pa leer archivos, me aburro
 def _fila(texto, tipo):
     return [tipo(t) for t in texto.split(",") if t.strip()]
 
