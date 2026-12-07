@@ -31,7 +31,23 @@ constraint forall(j in OP)(pf[j] = sum(i in OP)(x[i,j]));
 var OP: k;
 
 % Restricciones
-constraint forall(i, j in OP)(x[i,j] = if i = j then p[i] else 0 endif);
+% conservación: de cada opinión salen (o se quedan) exactamente las que había
+constraint forall(i in OP)(sum(j in OP)(x[i,j]) = p[i]);
+
+% la población final suma n (redundante con la anterior, ayuda al solver)
+constraint sum(j in OP)(pf[j]) = n;
+
+% costo total: costo[i,j]*(1 + p[i]/n)*x[i,j], más ce[j]*x[i,j] si la opinión j estaba vacía
+var float: costoTotal =
+  sum(i, j in OP where i != j)(
+      ( costo[i,j] * (1.0 + int2float(p[i]) / int2float(n))
+        + (if p[j] = 0 then ce[j] else 0.0 endif) )
+      * int2float(x[i,j]) );
+constraint costoTotal <= ct;
+
+% movimientos: mover una persona de i a j cuenta |j - i|
+var int: movs = sum(i, j in OP)(abs(j - i) * x[i,j]);
+constraint movs <= MaxMovs;
 
 % Función objetivo
 solve satisfy;
