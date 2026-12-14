@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from modelo.entrada import leer_dzn
 from modelo.polarizacion import aplicar, costo, movimientos, polarizacion
 
+LIMITE_S = 60
+
 
 @dataclass
 class Solucion:
@@ -22,7 +24,7 @@ def minizinc_disponible():
     return shutil.which("minizinc") is not None
 
 
-def resolver(ruta_dzn, modelo="Proyecto.mzn", solver="cbc", timeout_s=60):
+def resolver(ruta_dzn, modelo="Proyecto.mzn", solver="cbc", timeout_s=LIMITE_S):
     if not minizinc_disponible():
         raise RuntimeError("MiniZinc no está instalado o no está en el PATH. Instálalo desde minizinc.org y verifica con 'minizinc --solvers'.")
     cmd = [
@@ -30,7 +32,13 @@ def resolver(ruta_dzn, modelo="Proyecto.mzn", solver="cbc", timeout_s=60):
         "--time-limit", str(int(timeout_s * 1000)), modelo, ruta_dzn,
     ]
     inicio = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s + 30)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s + 30)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"MiniZinc no respondió en {timeout_s + 30} s y se canceló la ejecución. "
+            "Prueba con otro solver o con una instancia más pequeña."
+        ) from None
     tiempo = time.perf_counter() - inicio
     x = None
     estado = "ERROR"
@@ -45,7 +53,9 @@ def resolver(ruta_dzn, modelo="Proyecto.mzn", solver="cbc", timeout_s=60):
         elif msg.get("type") == "status":
             estado = msg["status"]
         elif msg.get("type") == "error":
-            raise RuntimeError(f"MiniZinc: {msg.get('message', msg)}")
+            lugar = msg.get("location") or {}
+            donde = f" ({lugar['filename']}, línea {lugar['firstLine']})" if lugar.get("filename") else ""
+            raise RuntimeError(f"Error del modelo: {msg.get('message', msg)}{donde}")
     if estado == "ERROR" and proc.returncode != 0:
         raise RuntimeError(f"MiniZinc falló: {proc.stderr.strip()}")
     if x is None:
