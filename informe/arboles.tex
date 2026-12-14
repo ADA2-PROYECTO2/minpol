@@ -1,0 +1,94 @@
+% Sección "Análisis de los árboles generados". Requiere \usepackage{amsmath}.
+\subsection{Funcionamiento de Branch and Bound}
+Branch and Bound resuelve primero la \emph{relajación lineal} (las variables enteras pueden
+tomar valores reales). Como se minimiza, su valor $z$ es una cota inferior de cualquier
+solución entera del subproblema. Si la solución tiene una variable entera $u$ con valor
+fraccionario $a$, se ramifica en $u \le \lfloor a \rfloor$ y $u \ge \lfloor a \rfloor + 1$.
+Un nodo se poda si es infactible, si su solución ya es entera (pasa a ser la mejor
+conocida, o \emph{incumbente}, si mejora la anterior) o si su cota no es menor que la incumbente.
+
+\subsection{Ejemplo pequeño resuelto a mano}
+Sea $n=4$, $m=3$, $p=(2,0,2)$, $v=(0,\,0.5,\,1)$, $ce=(1,1,1)$, $ct=6$, $MaxMovs=3$ y
+\[
+c=\begin{pmatrix}0&2&3\\2&0&2\\3&2&0\end{pmatrix}.
+\]
+Los costos unitarios efectivos son: de 1 a 2, $4$; de 1 a 3, $4.5$; de 3 a 1, $4.5$; de 3 a 2, $4$.
+Para ramificar se usa la forma lineal explícita de la mediana: $y_k\in\{0,1\}$ elige la opinión
+central y $w_{kj}\ge 0$ es la población de $j$ cuando el centro es $k$:
+\begin{align*}
+\min\ & \textstyle\sum_{k,j} |v_j-v_k|\, w_{kj} \\
+\text{s.a. } & \textstyle\sum_j x_{ij}=p_i, \quad \sum_k w_{kj}=\sum_i x_{ij}, \quad
+w_{kj}\le n\,y_k, \quad \sum_k y_k=1,
+\end{align*}
+más los límites de costo y movimientos. \texttt{Proyecto.mzn} expresa lo mismo con un índice
+$k$ e implicaciones, que MiniZinc traduce a binarias para los solvers MIP.
+
+Se recorre en profundidad, primero la rama $\le$, ramificando antes sobre $y$. Cada relajación
+se resolvió con HiGHS. Solo se listan los valores no nulos ($x_{2j}=0$ porque $p_2=0$).
+
+\begin{center}
+\begin{tabular}{llrll}
+Nodo & Rama añadida & $z$ & Solución relajada & Resultado \\ \hline
+P1 & (raíz) & 0 & $x_{11}{=}2,\ x_{31}{=}1.33,\ x_{33}{=}0.67,\ y_1{=}0.83,\ y_3{=}0.17$ & ramifica $y_1$ \\
+P2 & $y_1\le0$ & 0.25 & $x_{11}{=}0.5,\ x_{12}{=}1.5,\ x_{33}{=}2,\ y_2{=}y_3{=}0.5$ & ramifica $y_2$ \\
+P3 & $y_2\le0$ & 0.667 & $x_{11}{=}0.67,\ x_{13}{=}1.33,\ x_{33}{=}2,\ y_3{=}1$ & ramifica $x_{11}$ \\
+P4 & $x_{11}\le0$ & -- & -- & infactible \\
+P5 & $x_{11}\ge1$ & 1 & $x_{11}{=}1,\ x_{13}{=}1,\ x_{33}{=}2,\ y_3{=}1$ & \textbf{incumbente} \\
+P6 & $y_2\ge1$ & 1.25 & $x_{11}{=}2,\ x_{32}{=}1.5,\ x_{33}{=}0.5,\ y_2{=}1$ & poda por cota \\
+P7 & $y_1\ge1$ & 0.667 & $x_{11}{=}2,\ x_{31}{=}1.33,\ x_{33}{=}0.67,\ y_1{=}1$ & ramifica $x_{31}$ \\
+P8 & $x_{31}\le1$ & 0.813 & $x_{11}{=}2,\ x_{31}{=}1,\ x_{32}{=}0.375,\ x_{33}{=}0.625,\ y_1{=}1$ & ramifica $x_{32}$ \\
+P9 & $x_{32}\le0$ & 1 & $x_{11}{=}2,\ x_{31}{=}1,\ x_{33}{=}1,\ y_1{=}1$ & poda por cota \\
+P10 & $x_{32}\ge1$ & 1.056 & $x_{11}{=}2,\ x_{31}{=}0.44,\ x_{32}{=}1,\ x_{33}{=}0.56,\ y_1{=}1$ & poda por cota \\
+P11 & $x_{31}\ge2$ & -- & -- & infactible \\
+\end{tabular}
+\end{center}
+
+\begin{center}
+\setlength{\unitlength}{1.3mm}
+\begin{picture}(118,66)(0,6)
+\qbezier(60,63)(45.0,57.0)(30,52)
+\qbezier(60,63)(76.0,57.0)(92,52)
+\qbezier(30,45)(23.0,39.0)(16,34)
+\qbezier(30,45)(38.0,39.0)(46,34)
+\qbezier(16,27)(11.0,21.0)(6,16)
+\qbezier(16,27)(21.5,21.0)(27,16)
+\qbezier(92,45)(85.0,39.0)(78,34)
+\qbezier(92,45)(100.0,39.0)(108,34)
+\qbezier(78,27)(73.0,21.0)(68,16)
+\qbezier(78,27)(84.0,21.0)(90,16)
+\put(60,66){\makebox(0,0){\shortstack{\footnotesize P1\\\footnotesize 0}}}
+\put(30,48){\makebox(0,0){\shortstack{\footnotesize P2\\\footnotesize 0.25}}}
+\put(92,48){\makebox(0,0){\shortstack{\footnotesize P7\\\footnotesize 0.667}}}
+\put(16,30){\makebox(0,0){\shortstack{\footnotesize P3\\\footnotesize 0.667}}}
+\put(46,30){\makebox(0,0){\shortstack{\footnotesize P6\\\footnotesize 1.25 poda}}}
+\put(78,30){\makebox(0,0){\shortstack{\footnotesize P8\\\footnotesize 0.813}}}
+\put(108,30){\makebox(0,0){\shortstack{\footnotesize P11\\\footnotesize infact.}}}
+\put(6,12){\makebox(0,0){\shortstack{\footnotesize P4\\\footnotesize infact.}}}
+\put(27,12){\makebox(0,0){\shortstack{\footnotesize P5\\\footnotesize 1 entera}}}
+\put(68,12){\makebox(0,0){\shortstack{\footnotesize P9\\\footnotesize 1 poda}}}
+\put(90,12){\makebox(0,0){\shortstack{\footnotesize P10\\\footnotesize 1.056 poda}}}
+\end{picture}
+\end{center}
+El óptimo es $z=1$ (nodo P5): se mueve una persona de la opinión 1 a la 3, quedan
+$(1,0,3)$, la mediana es $1$, el costo es $4.5\le6$ y hay $2\le3$ movimientos. MiniZinc da el
+mismo valor para el problema entero.
+
+\subsection{Ejemplos grandes}
+Estadísticas de \texttt{minizinc -s} con \texttt{Proyecto.mzn} y límite de 60 s:
+\begin{center}
+\begin{tabular}{lrrrr}
+Instancia & Gecode: nodos & Gecode: valor & CBC: nodos & CBC: valor \\ \hline
+Ejemplo 2.4 & 33 & 0.5 & 0 & 0.5 \\
+MinPol1 & 92 & 0.09 & 0 & 0.09 \\
+MinPol11 & 4\,182\,079 & 10.770$^{*}$ & 18 & 10.349 \\
+MinPol19 & 389\,031 & 20.350$^{*}$ & 24 & 19.603 \\
+\end{tabular}
+\end{center}
+{\small $^{*}$Mejor valor al agotar el tiempo, sin prueba de optimalidad.}
+
+Gecode no usa la relajación lineal: propaga restricciones y solo poda cuando los dominios
+muestran que no puede mejorar la incumbente. Por eso su árbol crece muy rápido con el tamaño.
+CBC obtiene cotas de la relajación lineal, reforzadas con cortes, y cierra los casos pequeños
+en la raíz (0 nodos) y los demás con pocas decenas de nodos.
+
+% PENDIENTE: capturas del árbol en Gecode Gist (ejemplo 2.4 y MinPol1), que pide la rúbrica.
