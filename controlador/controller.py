@@ -36,6 +36,8 @@ class Api:
             if not sel:
                 return None
             ruta = sel if isinstance(sel, str) else sel[0]
+            if not ruta.lower().endswith(".mpl"):
+                ruta += ".mpl"
             Path(ruta).write_text(texto, encoding="utf-8")
         except (ValueError, OSError) as e:
             return {"error": str(e)}
