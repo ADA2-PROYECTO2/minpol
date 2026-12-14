@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from modelo.entrada import a_dzn, leer_dzn, leer_mpl
+from modelo.entrada import a_dzn, a_mpl, de_dict, leer_dzn, leer_mpl
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -21,6 +21,27 @@ def test_ida_y_vuelta_dzn(tmp_path):
     ruta = tmp_path / "x.dzn"
     ruta.write_text(a_dzn(inst))
     assert leer_dzn(ruta) == inst
+
+
+@pytest.mark.parametrize("ruta", ["casos/ejemplo.mpl", "DatosProyecto/MinPol1.dzn"])
+def test_ida_y_vuelta_mpl(tmp_path, ruta):
+    lector = leer_mpl if ruta.endswith(".mpl") else leer_dzn
+    inst = lector(RAIZ / ruta)
+    copia = tmp_path / "x.mpl"
+    copia.write_text(a_mpl(inst))
+    assert leer_mpl(copia) == inst
+
+
+def test_de_dict_desde_texto_de_la_gui():
+    inst = leer_mpl(RAIZ / "casos" / "ejemplo.mpl")
+    datos = {k: str(getattr(inst, k)) for k in ("n", "m", "ct", "max_movs")}
+    datos |= {k: [str(x) for x in getattr(inst, k)] for k in ("p", "v", "ce")}
+    datos["c"] = [[str(x) for x in f] for f in inst.c]
+    assert de_dict(datos) == inst
+    with pytest.raises(ValueError, match=r"p: '4.5' no es un entero"):
+        de_dict(datos | {"p": ["4.5"]})
+    with pytest.raises(ValueError, match=r"fila 1 de costos: '' no es un número"):
+        de_dict(datos | {"c": [[""]]})
 
 
 def test_leer_dzn_minpol1():

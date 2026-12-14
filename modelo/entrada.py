@@ -103,6 +103,27 @@ def validar(inst):
     return inst
 
 
+def de_dict(d):
+    """Instancia validada a partir de los valores (texto o número) de la GUI."""
+
+    def campo(nombre, x, tipo):
+        return _campo(nombre, str(x), tipo)
+
+    def lista(nombre, xs, tipo):
+        return [campo(nombre, x, tipo) for x in xs]
+
+    return validar(Instancia(
+        n=campo("n", d["n"], _entero),
+        m=campo("m", d["m"], _entero),
+        p=lista("p", d["p"], _entero),
+        v=lista("v", d["v"], _real),
+        ce=lista("ce", d["ce"], _real),
+        c=[lista(f"fila {i} de costos", f, _real) for i, f in enumerate(d["c"], 1)],
+        ct=campo("ct", d["ct"], _real),
+        max_movs=campo("MaxMovs", d["max_movs"], _entero),
+    ))
+
+
 def leer_mpl(ruta):
     # Cada elemento es (número de línea en el archivo, texto), sin las líneas vacías.
     lineas = [
@@ -187,3 +208,10 @@ def a_dzn(inst):
         f"ct = {_num(inst.ct)};\n"
         f"MaxMovs = {inst.max_movs};\n"
     )
+
+
+def a_mpl(inst):
+    lineas = [str(inst.n), str(inst.m)]
+    lineas += [",".join(_num(x) for x in f) for f in (inst.p, inst.v, inst.ce, *inst.c)]
+    lineas += [_num(inst.ct), str(inst.max_movs)]
+    return "\n".join(lineas) + "\n"
