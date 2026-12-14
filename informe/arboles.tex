@@ -20,7 +20,8 @@ central y $w_{kj}\ge 0$ es la población de $j$ cuando el centro es $k$:
 \text{s.a. } & \textstyle\sum_j x_{ij}=p_i, \quad \sum_k w_{kj}=\sum_i x_{ij}, \quad
 w_{kj}\le n\,y_k, \quad \sum_k y_k=1,
 \end{align*}
-más los límites de costo y movimientos. \texttt{Proyecto.mzn} expresa lo mismo con un índice
+más los límites de costo y movimientos. Esta forma no obliga a que $k$ sea la mediana, pero en el óptimo lo es, porque la mediana
+minimiza la suma de distancias absolutas. \texttt{Proyecto.mzn} expresa lo mismo con un índice
 $k$ e implicaciones, que MiniZinc traduce a binarias para los solvers MIP.
 
 Se recorre en profundidad, primero la rama $\le$, ramificando antes sobre $y$. Cada relajación
@@ -84,7 +85,7 @@ MinPol11 & 4\,182\,079 & 10.770$^{*}$ & 18 & 10.349 \\
 MinPol19 & 389\,031 & 20.350$^{*}$ & 24 & 19.603 \\
 \end{tabular}
 \end{center}
-{\small $^{*}$Mejor valor al agotar el tiempo, sin prueba de optimalidad.}
+{\small $^{*}$Mejor valor al agotar el tiempo, sin prueba de optimalidad. Con límite de tiempo, los nodos de Gecode varían según la máquina y la corrida.}
 
 Gecode no usa la relajación lineal: propaga restricciones y solo poda cuando los dominios
 muestran que no puede mejorar la incumbente. Por eso su árbol crece muy rápido con el tamaño.
