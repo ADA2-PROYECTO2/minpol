@@ -59,20 +59,43 @@ async function revisar() {
   habilitar(!error);
 }
 
+// Se arma con textContent: nada de lo que llega de Python se interpreta como HTML.
+function tabla(id, encabezados, filas, resaltar) {
+  const t = $(id);
+  t.innerHTML = "";
+  const cabeza = t.createTHead().insertRow();
+  encabezados.forEach((h) => (cabeza.appendChild(document.createElement("th")).textContent = h));
+  const cuerpo = t.createTBody();
+  filas.forEach((f, i) => {
+    const fila = cuerpo.insertRow();
+    fila.appendChild(document.createElement("th")).textContent = i + 1;
+    f.forEach((v) => {
+      const celda = fila.insertCell();
+      celda.textContent = v;
+      if (resaltar && v !== 0) celda.className = "activa";
+    });
+  });
+}
+
 function mostrar(r) {
   $("resultados").hidden = false;
-  const error = r.error || (r.x === null ? `Sin solución (${r.estado}).` : null);
-  $("mensaje").textContent = error || (r.factible ? "" : "La solución no cumple ct o MaxMovs.");
-  $("mensaje").className = error || !r.factible ? "error" : "";
-  $("detalle").hidden = !!error;
-  if (error) return;
-  $("matriz-x").innerHTML = r.x.map((f) => "<tr>" + f.map((v) => `<td>${v}</td>`).join("") + "</tr>").join("");
-  $("distribucion").textContent = r.distribucion.join(", ");
+  const sinSolucion = r.error || r.x === null;
+  const incumple = !sinSolucion && !r.factible;
+  $("mensaje").textContent = (r.error || r.mensaje) + (incumple ? " La solución no cumple ct o MaxMovs." : "");
+  $("mensaje").className = sinSolucion || incumple ? "error" : "";
+  $("detalle").hidden = !!sinSolucion;
+  $("linea-tiempo").hidden = r.tiempo === undefined;
+  $("tiempo").textContent = r.tiempo?.toFixed(2) ?? "";
+  if (sinSolucion) return;
+  tabla("matriz-x", ["i \\ j", ...r.x.map((_, j) => j + 1)], r.x, true);
+  tabla("distribucion", ["Opinión", "v", "Inicial", "Final"], r.inicial.map((p, i) => [r.v[i], p, r.distribucion[i]]));
+  $("mediana").textContent = r.mediana;
   $("polarizacion").textContent = r.polarizacion.toFixed(3);
   $("costo").textContent = r.costo.toFixed(3);
+  $("ct-max").textContent = r.ct;
   $("movimientos").textContent = r.movimientos;
+  $("movs-max").textContent = r.max_movs;
   $("estado").textContent = r.estado;
-  $("tiempo").textContent = r.tiempo.toFixed(2);
 }
 
 $("m").addEventListener("input", dibujarCostos);
@@ -92,6 +115,10 @@ $("btn-guardar").addEventListener("click", async () => {
 $("btn-ejecutar").addEventListener("click", async () => {
   ejecutando = true;
   $("btn-ejecutar").disabled = true;
+  $("resultados").hidden = false;
+  $("mensaje").textContent = "Ejecutando...";
+  $("mensaje").className = "";
+  $("detalle").hidden = $("linea-tiempo").hidden = true;
   try {
     mostrar(await pywebview.api.ejecutar(leerDatos(), $("solver").value));
   } finally {

@@ -9,3 +9,4 @@ td input { width: 4.5rem; }
 button { padding: 0.4rem 1rem; cursor: pointer; }
 button:disabled { cursor: default; }
 .error { color: #b00020; }
+td.activa { background: #ffe58a; font-weight: bold; }
