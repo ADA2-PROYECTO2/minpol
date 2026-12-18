@@ -11,6 +11,15 @@ from modelo.solver import LIMITE_S, resolver
 RAIZ = Path(__file__).resolve().parent.parent
 
 
+def _modelo():
+    """Proyecto.mzn junto a las fuentes o, en la entrega, en la carpeta superior."""
+    for carpeta in (RAIZ, RAIZ.parent):
+        ruta = carpeta / "Proyecto.mzn"
+        if ruta.exists():
+            return ruta
+    raise FileNotFoundError("No se encontró Proyecto.mzn")
+
+
 def _mensaje(sol):
     agotado = sol.tiempo >= LIMITE_S
     if sol.x is not None:
@@ -69,7 +78,7 @@ class Api:
         try:
             inst = de_dict(datos)
             ruta = self.guardar_dzn(datos)
-            sol = resolver(ruta, str(RAIZ / "Proyecto.mzn"), solver)
+            sol = resolver(ruta, str(_modelo()), solver)
         except Exception as e:
             return {"error": str(e)}
         resultado = asdict(sol) | {"mensaje": _mensaje(sol)}
