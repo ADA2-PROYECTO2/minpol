@@ -7,7 +7,8 @@
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{float}
-\usepackage{hyperref}
+\usepackage{needspace}
+\usepackage[hidelinks]{hyperref}
 
 \title{MinPol: minimizar la polarización presente en una población\\[0.5em]
 \large Proyecto II --- Análisis de Algoritmos II}
@@ -564,6 +565,7 @@ soluciones mejores en MinPol28 y MinPol29, que se comprueban a mano. Cada soluci
 con una implementación independiente en Python, y el óptimo del ejemplo del enunciado se
 confirmó por enumeración exhaustiva.
 
+\Needspace{8\baselineskip}
 \paragraph{Bondades.}
 \begin{itemize}
   \item Es un modelo \emph{lineal entero mixto} sin productos de variables ni valores absolutos
@@ -577,6 +579,7 @@ confirmó por enumeración exhaustiva.
     probó con instancias de $m = 3$ a $m = 40$ y de $n = 5$ a $n = 10000$.
 \end{itemize}
 
+\Needspace{8\baselineskip}
 \paragraph{Falencias.}
 \begin{itemize}
   \item \textbf{Escalamiento en $m$.} El número de variables crece como $m^2$. \texttt{MiInstancia5}
