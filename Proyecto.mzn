@@ -1,9 +1,9 @@
 %  MinPol - Minimizar la polarización de una población
 %  Modelo genérico (Proyecto.mzn)
 %  INTEGRANTES:
-%  Santiago Arias Rojas
-%  Sebastián Calvo Carvajal
-%  Sebastian Rubio Piedrahita
+%  Santiago Arias Rojas (2416285)
+%  Sebastián Calvo Carvajal (2419118)
+%  Sebastian Rubio Piedrahita (2459628)
 
 % Parámetros (mismos nombres que los .dzn de DatosProyecto)
 int: n;                             % número de personas

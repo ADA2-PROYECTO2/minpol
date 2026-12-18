@@ -14,4 +14,7 @@ Ejecución:
 2. uv run python main.py
 3. Cargar un archivo .mpl o .dzn, o escribir la entrada, y pulsar "Ejecutar".
 
-Integrantes: (pendiente)
+Integrantes:
+- Santiago Arias Rojas (2416285)
+- Sebastián Calvo Carvajal (2419118)
+- Sebastian Rubio Piedrahita (2459628)
