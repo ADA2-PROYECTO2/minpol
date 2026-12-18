@@ -27,9 +27,6 @@ constraint forall(i, j in OP)(x[i,j] <= p[i]);
 array[OP] of var 0..n: pf;
 constraint forall(j in OP)(pf[j] = sum(i in OP)(x[i,j]));
 
-% índice de la opinión mediana de la distribución final (se restringe en #3)
-var OP: k;
-
 % Restricciones
 % conservación: de cada opinión salen (o se quedan) exactamente las que había
 constraint forall(i in OP)(sum(j in OP)(x[i,j]) = p[i]);
@@ -49,21 +46,25 @@ constraint costoTotal <= ct;
 var int: movs = sum(i, j in OP)(abs(j - i) * x[i,j]);
 constraint movs <= MaxMovs;
 
-% Mediana: valor de la persona central inferior, la de posición (n-1) div 2 (contando
-% desde 0) al ordenar a las personas por el valor de su opinión. Es la misma definición
-% de mediana() en modelo/polarizacion.py. Con t = (n+1) div 2, la opinión k es la
-% mediana si hay menos de t personas con valor menor y al menos t con valor <= v[k].
-% Se compara por valor (no por índice), así que no exige que v esté ordenado.
-int: t = (n + 1) div 2;
-constraint forall(kk in OP)(
-  k = kk -> (    sum(i in OP where v[i] <  v[kk])(pf[i]) <  t
-              /\ sum(i in OP where v[i] <= v[kk])(pf[i]) >= t ));
+% Polarización. Se usa que la mediana es el centro c que minimiza sum_j pf[j]*|v[j]-c|
+% (propiedad de la mediana, ver informe). Como además se minimiza la polarización, no
+% hace falta obligar a que el centro sea la mediana: basta elegir un centro cualquiera
+% y minimizar. Siempre habrá una solución óptima cuyo centro es la mediana.
+%   y[c]   = 1 si c es el centro elegido (exactamente uno)
+%   w[c,j] = personas de la opinión final j "asignadas" al centro c (sólo si y[c] = 1)
+array[OP] of var 0..1: y;
+constraint sum(c in OP)(y[c]) = 1;
+array[OP, OP] of var 0..n: w;
+constraint forall(c, j in OP)(w[c,j] <= n * y[c]);       % Big-M: n es la cota natural
+constraint forall(j in OP)(sum(c in OP)(w[c,j]) = pf[j]);
 
-% polarización final: Pol = sum_i pf[i] * |v[i] - v[k]|
-float: maxPol = int2float(n) * (max(v) - min(v));   % cota superior de la polarización
-var 0.0..maxPol: polarizacion;
-constraint forall(kk in OP)(
-  k = kk -> polarizacion = sum(i in OP)(abs(v[i] - v[kk]) * int2float(pf[i])));
+% opinión elegida como centro (la mediana en el óptimo; se usa sólo para la salida)
+var OP: k = sum(c in OP)(c * y[c]);
+
+% polarización final: Pol = sum_j pf[j] * |v[j] - v[k]| = sum_{c,j} |v[j] - v[c]| * w[c,j]
+float: maxPol = int2float(n) * (max(v) - min(v));         % cota superior de la polarización
+var 0.0..maxPol: polarizacion =
+  sum(c, j in OP)( abs(v[j] - v[c]) * int2float(w[c,j]) );
 
 % Función objetivo
 solve minimize polarizacion;
