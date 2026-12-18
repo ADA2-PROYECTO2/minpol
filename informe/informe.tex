@@ -1,27 +1,231 @@
-\documentclass[11pt]{article}
+\documentclass[11pt,letterpaper]{article}
 \usepackage[utf8]{inputenc}
-\usepackage[spanish]{babel}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
 \usepackage{hyperref}
 
-\title{MinPol: minimizar la polarización}
-\author{Análisis de Algoritmos II}
-\date{}
+\title{MinPol: minimizar la polarización presente en una población\\[0.5em]
+\large Proyecto II --- Análisis de Algoritmos II}
+\author{Santiago Arias Rojas \and Sebastián Calvo Carvajal \and Sebastian Rubio Piedrahita}
+\date{Diciembre de 2026}
 
 \begin{document}
 \maketitle
+\tableofcontents
+\newpage
 
+% =====================================================================
 \section{El modelo}
+% Descripción del modelo en notación formal y justificación de su
+% adecuación al problema (sección 3.2 del enunciado).
 
+\subsection{Parámetros}
+% n, m, p_i, v_i, ce_i, c_{i,j}, ct, MaxMovs (sección 2.3).
+
+\subsection{Variables de decisión}
+% x_{i,j}: personas que pasan de la opinión i a la j; x_{i,i}: las que se quedan.
+
+\subsection{Variables auxiliares}
+% pf_j: distribución final; k: índice de la opinión mediana.
+
+\subsection{Restricciones}
+% Conservación, costo total, movimientos máximos.
+
+\subsection{Definición de la mediana}
+\label{sec:mediana}
+
+El enunciado define $\mathrm{mediana}(p,v)$ como la mediana de los valores de
+las opiniones de todas las personas, pero no precisa qué hacer cuando $n$ es par
+y las dos personas centrales tienen opiniones distintas. Se eligió la
+\emph{persona central inferior}: si se ordenan las $n$ personas por el valor de
+su opinión y se numeran desde $0$, la mediana es el valor de la persona que
+ocupa la posición $\lfloor (n-1)/2 \rfloor$. Cuando $n$ es impar esta es la
+mediana usual.
+
+En el modelo, con $t = \lceil n/2 \rceil$, la opinión $k$ es la mediana de la
+distribución final $pf$ si
+\[
+  \sum_{i \,:\, v_i < v_k} pf_i \;<\; t
+  \qquad\text{y}\qquad
+  \sum_{i \,:\, v_i \le v_k} pf_i \;\ge\; t ,
+\]
+es decir, hay menos de $t$ personas con un valor menor que $v_k$ y al menos $t$
+con un valor menor o igual. Como se compara por valor y no por índice, la
+definición no exige que el vector $v$ esté ordenado.
+
+Por ejemplo, con $n = 2$, $pf = (1, 1)$ y $v = (0.2, 0.8)$ se tiene $t = 1$:
+ninguna persona tiene un valor menor que $0.2$ y una tiene un valor menor o
+igual, así que $k = 1$ y la mediana es $0.2$.
+
+\paragraph{Justificación.}
+\begin{enumerate}
+  \item \textbf{La elección no cambia el valor de la polarización.} Sea
+    $f(c) = \sum_{i=1}^{m} pf_i\,|v_i - c|$. La función $f$ es continua,
+    convexa y lineal por tramos, y en un punto $c$ distinto de todos los $v_i$
+    su pendiente es $L(c) - R(c)$, donde $L(c)$ y $R(c)$ son el número de
+    personas con valor menor y mayor que $c$. Si $n$ es par y las dos personas
+    centrales tienen valores $a < b$, entonces para todo $c \in (a, b)$ se
+    cumple $L(c) = R(c) = n/2$: la pendiente es cero y $f$ es constante en
+    $[a, b]$. Por lo tanto, tomar la central inferior, la central superior o
+    el promedio de ambas da exactamente la misma polarización. En el ejemplo
+    anterior, $f(0.2) = f(0.8) = f(0.5) = 0.6$.
+  \item \textbf{Es coherente con la idea de polarización del enunciado.} El
+    intervalo $[a, b]$ es justamente donde $f$ alcanza su mínimo, de modo que
+    $\mathrm{Pol}(pf, v) = \min_c f(c)$: la polarización es el menor esfuerzo
+    total necesario para llevar a toda la población a un consenso, que es como
+    la describe la sección~2.1 del enunciado.
+  \item \textbf{Simplifica el modelo.} La mediana elegida siempre es el valor
+    $v_k$ de alguna opinión, así que basta una variable entera
+    $k \in 1..m$ en lugar de una variable real. Con el promedio, la mediana
+    podría no coincidir con ningún $v_i$ y harían falta variables y
+    restricciones adicionales.
+  \item \textbf{Es la misma definición que usa la verificación.} La función
+    \texttt{mediana} de \texttt{modelo/polarizacion.py}, con la que se
+    recalcula y verifica cada salida del modelo, usa la misma regla.
+\end{enumerate}
+
+\subsection{Función objetivo}
+% Pol = sum_i pf_i |v_i - mediana|.
+
+\subsection{Adecuación del modelo al problema}
+% Por qué cada restricción corresponde a una regla del enunciado.
+
+\subsection{Ejemplo de la sección 2.4}
+% Tres salidas válidas con su polarización y una solución óptima.
+
+% =====================================================================
 \section{Detalles importantes de implementación}
+% Sin código (sección 3.2 del enunciado).
 
+\subsection{Linealización de la mediana y del valor absoluto}
+
+\subsection{Solver elegido}
+
+\subsection{Interfaz gráfica}
+
+% =====================================================================
 \section{Análisis de los árboles generados}
+% Issue #9.
 
+\subsection{Funcionamiento de Branch and Bound}
+
+\subsection{Ejemplo pequeño resuelto a mano}
+
+\subsection{Ejemplos grandes con el visualizador de MiniZinc}
+
+% =====================================================================
 \section{Pruebas}
+% Issues #7 y #8.
 
+\subsection{Procedimiento}
+
+\subsection{Instancias del proyecto (DatosProyecto)}
+
+\subsection{Instancias propias (MisInstancias)}
+
+% =====================================================================
 \section{Análisis}
+% Tablas, gráficos e indicadores; variación según tamaño y naturaleza
+% de los datos (sección 3.2 del enunciado).
 
+\subsection{Resultados frente a los valores esperados}
+
+Las 30 instancias de \texttt{DatosProyecto} se resolvieron con COIN-BC y un
+límite de 60 segundos por instancia. En todas el solver terminó demostrando
+optimalidad (\texttt{OPTIMAL\_SOLUTION}) en menos de un segundo. Cada solución
+se recalculó de forma independiente con \texttt{modelo/polarizacion.py}
+(polarización, costo y movimientos), y los valores coincidieron con los del
+modelo.
+
+En 28 de las 30 instancias la polarización obtenida coincide con el valor
+esperado de \texttt{resultados\_esperados.csv}, con una tolerancia de $0.001$.
+Las dos restantes, MinPol28 y MinPol29, se analizan a continuación.
+
+\paragraph{Diferencias de $0.001$.} En seis instancias (MinPol10, 14, 17, 18,
+20 y 21) el valor esperado es exactamente $0.001$ menor que el obtenido; por
+ejemplo, $9.686$ frente a $9.687$ en MinPol10. Como los datos tienen a lo sumo
+tres decimales, la polarización exacta es un múltiplo de $0.001$ y el modelo
+la obtiene sin error. La diferencia se explica porque los valores esperados
+parecen \emph{truncados} a tres decimales a partir de un cálculo en punto
+flotante: en MinPol17, por ejemplo, la suma en punto flotante da
+$14.171999\ldots$, que truncada es $14.171$ (el valor esperado) aunque el valor
+exacto es $14.172$. Esto también explica que la diferencia vaya siempre en la
+misma dirección.
+
+\paragraph{MinPol28 y MinPol29: el modelo encuentra un valor menor que el
+esperado.} En estas dos instancias la polarización obtenida es bastante menor
+que la esperada (tabla~\ref{tab:28-29}).
+
+\begin{table}[H]
+  \centering
+  \caption{Instancias en las que el modelo mejora el valor esperado.}
+  \label{tab:28-29}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Instancia & Pol.\ inicial & Esperado & Obtenido & Costo (ct) & Movs.\ (MaxMovs) \\
+    \midrule
+    MinPol28 & 16.860 & 14.683 & 10.468 & 35.420 (40.44) & 31 (31) \\
+    MinPol29 & 30.000 & 29.999 & 22.500 & 20.556 (60.02) & 30 (30) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+En ambas instancias $n = 100$, $m = 5$ y $p = (20, 20, 20, 20, 20)$, así que
+$t = 50$ y no hay costos extra (ninguna opinión está vacía al inicio). Las
+soluciones se pueden comprobar a mano:
+
+\begin{itemize}
+  \item \textbf{MinPol29} ($v = (0, 0.25, 0.5, 0.75, 1)$). Se mueven 10 personas
+    de la opinión 1 a la 2 y 10 de la 1 a la 3.
+    \begin{itemize}
+      \item Movimientos: $10 \cdot 1 + 10 \cdot 2 = 30 \le 30$.
+      \item Costo: $(0.511 \cdot 10 + 1.202 \cdot 10)(1 + 20/100) = 20.556 \le 60.02$.
+      \item Distribución final: $pf = (0, 30, 30, 20, 20)$. Los acumulados son
+        $0, 30, 60$, así que la mediana es $v_3 = 0.5$.
+      \item Polarización: $30 \cdot 0.25 + 30 \cdot 0 + 20 \cdot 0.25 + 20 \cdot 0.5 = 22.5$.
+    \end{itemize}
+  \item \textbf{MinPol28} ($v = (0.289, 0.51, 0.683, 0.694, 0.948)$). Se mueven
+    13 personas de la opinión 1 a la 3 y 5 de la 5 a la 4.
+    \begin{itemize}
+      \item Movimientos: $13 \cdot 2 + 5 \cdot 1 = 31 \le 31$.
+      \item Costo: $(0.739 \cdot 13 + 3.982 \cdot 5)(1.2) = 35.420 \le 40.44$.
+      \item Distribución final: $pf = (7, 20, 33, 25, 15)$. Los acumulados son
+        $7, 27, 60$, así que la mediana es $v_3 = 0.683$.
+      \item Polarización:
+        $7 \cdot 0.394 + 20 \cdot 0.173 + 33 \cdot 0 + 25 \cdot 0.011 + 15 \cdot 0.265 = 10.468$.
+    \end{itemize}
+\end{itemize}
+
+Las dos soluciones cumplen todas las restricciones de la sección~2.3 del
+enunciado, así que el óptimo de cada instancia es a lo sumo $10.468$ y $22.5$,
+respectivamente. Los valores esperados ($14.683$ y $29.999$) no pueden ser
+óptimos con esas reglas. Además, el solver demostró que no existe una solución
+mejor que la encontrada dentro del modelo.
+
+El cambio de definición de la mediana no explica la diferencia: como se mostró
+en la sección~\ref{sec:mediana}, tomar la central superior o el promedio da la
+misma polarización. La explicación más probable es que los valores esperados
+de estas dos instancias sean la mejor solución que encontró el modelo de
+referencia, quizá detenido por un límite de tiempo, y no el óptimo. El propio
+enunciado contempla esa posibilidad para las instancias propuestas («el valor
+del óptimo, o por lo menos el valor de la mejor solución que su grupo haya
+encontrado»). Llama la atención que en MinPol29 el valor esperado, $29.999$,
+apenas mejora la polarización inicial de $30$.
+
+\subsection{Tiempo de ejecución según el tamaño de la instancia}
+
+\subsection{Comparación entre solvers}
+
+% =====================================================================
 \section{Video explicativo de la interfaz gráfica}
+% Issue #11: enlace al video.
 
+% =====================================================================
 \section{Conclusiones}
 
 \end{document}
