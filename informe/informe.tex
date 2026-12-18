@@ -1,27 +1,621 @@
-\documentclass[11pt]{article}
+\documentclass[11pt,letterpaper]{article}
 \usepackage[utf8]{inputenc}
-\usepackage[spanish]{babel}
-\usepackage{hyperref}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage[hidelinks]{hyperref}
 
-\title{MinPol: minimizar la polarización}
-\author{Análisis de Algoritmos II}
-\date{}
+\title{MinPol: minimizar la polarización presente en una población\\[0.5em]
+\large Proyecto II --- Análisis de Algoritmos II}
+\author{Santiago Arias Rojas \and Sebastián Calvo Carvajal \and Sebastian Rubio Piedrahita}
+\date{Diciembre de 2026}
+
+\newcommand{\Pol}{\mathrm{Pol}}
 
 \begin{document}
 \maketitle
 
-\section{El modelo}
+\begin{abstract}
+Se modela el problema de minimizar la polarización de una población (MinPol) como un
+problema de programación entera, se implementa en MiniZinc (\texttt{Proyecto.mzn}) y se
+prueba con los solvers COIN-BC (CBC, basado en branch and bound sobre la relajación
+lineal) y Gecode (programación con restricciones). El modelo resuelve con prueba de
+optimalidad las 30 instancias oficiales y las cinco instancias propias con CBC, y en
+dos instancias oficiales encuentra un valor menor que el esperado. Se incluye una
+interfaz gráfica que lee o edita la entrada, ejecuta el modelo y muestra la solución.
+El video explicativo está en el enlace de la sección~\ref{sec:video}.
+\end{abstract}
 
+\tableofcontents
+\newpage
+
+% =====================================================================
+\section{El modelo}
+\label{sec:modelo}
+
+\subsection{Parámetros}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{lll}
+    \toprule
+    Símbolo & En \texttt{Proyecto.mzn} & Significado \\
+    \midrule
+    $n \in \mathbb{N}$ & \texttt{n} & número total de personas \\
+    $m \in \mathbb{N}$ & \texttt{m} & número de opiniones posibles; $\mathrm{OP} = 1..m$ \\
+    $p_i \in 0..n$ & \texttt{p[i]} & personas con la opinión $i$ al inicio; $\sum_i p_i = n$ \\
+    $v_i \in [0,1]$ & \texttt{v[i]} & valor de la opinión $i$ \\
+    $c_{i,j} \in \mathbb{R}^{+}$ & \texttt{costo[i,j]} & costo de mover una persona de $i$ a $j$; $c_{i,i}=0$ \\
+    $ce_j \in \mathbb{R}^{+}$ & \texttt{ce[j]} & costo extra de llegar a $j$ si $p_j = 0$ \\
+    $ct \in \mathbb{R}^{+}$ & \texttt{ct} & costo total máximo permitido \\
+    $MaxMovs \in \mathbb{N}^{+}$ & \texttt{MaxMovs} & número máximo de movimientos \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent Se definen a partir de los parámetros dos constantes que usa el modelo:
+el costo efectivo de mover una persona de $i$ a $j$,
+\[
+  \gamma_{i,j} \;=\; c_{i,j}\Bigl(1 + \frac{p_i}{n}\Bigr) \;+\; \begin{cases} ce_j & \text{si } p_j = 0 \\ 0 & \text{si } p_j > 0 \end{cases},
+\]
+y la distancia entre opiniones $d_{c,j} = |v_j - v_c|$. Ambas dependen sólo de los datos
+de entrada, así que son constantes y no introducen no linealidad.
+
+\subsection{Variables de decisión}
+
+La decisión es cuántas personas pasan de una opinión a otra:
+\[
+  x_{i,j} \in \{0,\dots,p_i\} \qquad i,j \in 1..m,
+\]
+donde $x_{i,j}$ ($i \ne j$) es el número de personas que pasan de la opinión $i$ a la $j$ y
+$x_{i,i}$ es el de las que se quedan en $i$. En MiniZinc, \texttt{x[OP,OP]} es
+\texttt{var 0..n} y la cota $x_{i,j} \le p_i$ se agrega como restricción.
+
+\subsection{Variables auxiliares}
+
+\begin{itemize}
+  \item $pf_j \in 0..n$: personas con la opinión $j$ después de los movimientos
+    (distribución final).
+  \item $y_c \in \{0,1\}$: vale 1 si la opinión $c$ es el \emph{centro} elegido para medir
+    la polarización. Hay exactamente un centro.
+  \item $w_{c,j} \in 0..n$: personas de la distribución final con opinión $j$ que se
+    miden contra el centro $c$. Sólo puede ser positiva si $y_c = 1$.
+  \item $k \in 1..m$: índice del centro, $k = \sum_c c\,y_c$. Se usa únicamente para
+    mostrar la salida.
+  \item Dos cantidades continuas definidas a partir de las anteriores: el costo
+    total y la polarización.
+\end{itemize}
+
+\subsection{Restricciones}
+
+\begin{align}
+  \sum_{j=1}^{m} x_{i,j} &= p_i &&\forall i \in 1..m \label{r:cons}\\
+  x_{i,j} &\le p_i &&\forall i,j \in 1..m \label{r:cota}\\
+  pf_j &= \sum_{i=1}^{m} x_{i,j} &&\forall j \in 1..m \label{r:pf}\\
+  \sum_{i=1}^{m}\sum_{j \ne i} \gamma_{i,j}\, x_{i,j} &\le ct \label{r:costo}\\
+  \sum_{i=1}^{m}\sum_{j=1}^{m} |j - i|\, x_{i,j} &\le MaxMovs \label{r:movs}\\
+  \sum_{c=1}^{m} y_c &= 1 \label{r:y}\\
+  w_{c,j} &\le n\, y_c &&\forall c,j \in 1..m \label{r:bigm}\\
+  \sum_{c=1}^{m} w_{c,j} &= pf_j &&\forall j \in 1..m \label{r:w}
+\end{align}
+
+La restricción~\eqref{r:cons} conserva a las personas: de cada opinión salen (o se quedan)
+exactamente las que había, de modo que nadie mueve a más gente de la que tiene y cada
+persona termina con una única opinión. Implica $\sum_j pf_j = n$ y~\eqref{r:cota}, que se
+dejan como restricciones redundantes porque acotan los dominios y ayudan al solver.
+\eqref{r:costo} y~\eqref{r:movs} son los límites de costo y de movimientos del
+enunciado; el movimiento de $i$ a $i$ cuenta cero ($|i-i|=0$) y cuesta cero.
+Las restricciones~\eqref{r:y}--\eqref{r:w} se explican en la sección~\ref{sec:objetivo}.
+
+\subsection{Función objetivo}
+\label{sec:objetivo}
+
+La polarización de una distribución $pf$ es
+$\Pol(pf,v) = \sum_{j} pf_j\,|v_j - \mathrm{mediana}(pf,v)|$. El modelo la expresa como
+\[
+  \min \;\; \sum_{c=1}^{m}\sum_{j=1}^{m} d_{c,j}\; w_{c,j}
+  \;=\; \sum_{c,j} |v_j - v_c|\, w_{c,j}.
+\]
+En lugar de calcular la mediana dentro del modelo, que exigiría una variable entera con
+condiciones sobre sumas acumuladas, se usa la siguiente propiedad.
+
+\begin{center}
+\fbox{\parbox{0.9\textwidth}{\textbf{Propiedad.} Para una distribución $pf$, la mediana
+minimiza la suma de distancias absolutas:
+$\Pol(pf,v)=\min_{c} \sum_j pf_j\,|v_j - v_c|$.}}
+\end{center}
+
+\paragraph{Por qué la función objetivo es correcta.}
+Sea $f(c) = \sum_j pf_j\,|v_j - c|$. Fijada la distribución final $pf$:
+\begin{enumerate}
+  \item Por~\eqref{r:y}, un único $y_{c^*}$ vale 1. Por~\eqref{r:bigm}, $w_{c,j} \le 0$ para
+    $c \ne c^*$, y por~\eqref{r:w}, $w_{c^*,j} = pf_j$. Entonces el objetivo vale
+    $\sum_j |v_j - v_{c^*}|\,pf_j = f(v_{c^*})$.
+  \item Minimizar sobre $y$ equivale a escoger el mejor centro, así que el valor mínimo
+    para ese $pf$ es $\min_k f(v_k)$.
+  \item $f$ es convexa y lineal por tramos con puntos de quiebre en los $v_j$, así que su
+    mínimo se alcanza en un $v_k$ y coincide con el de la mediana (sección~\ref{sec:mediana}).
+    Por tanto $\min_k f(v_k) = \Pol(pf,v)$.
+\end{enumerate}
+Como el modelo minimiza simultáneamente sobre $x$ (que determina $pf$) y sobre $y$, el
+valor óptimo del modelo es $\min_{x \text{ factible}} \Pol(pf(x),v)$, que es exactamente el
+problema del enunciado. No hace falta obligar a que el centro elegido sea la mediana: en
+un óptimo siempre lo es, o es otra opinión que da el mismo valor.
+
+\subsection{Definición de la mediana}
+\label{sec:mediana}
+
+El enunciado define $\mathrm{mediana}(p,v)$ como la mediana de los valores de
+las opiniones de todas las personas, pero no precisa qué hacer cuando $n$ es par
+y las dos personas centrales tienen opiniones distintas. Se eligió la
+\emph{persona central inferior}: si se ordenan las $n$ personas por el valor de
+su opinión y se numeran desde $0$, la mediana es el valor de la persona que
+ocupa la posición $\lfloor (n-1)/2 \rfloor$. Cuando $n$ es impar esta es la
+mediana usual. Es la regla que usa \texttt{modelo/polarizacion.py}, con la que se
+recalcula y verifica cada salida del modelo.
+
+\paragraph{La elección no cambia el valor de la polarización.} Sea
+$f(c) = \sum_{i=1}^{m} pf_i\,|v_i - c|$. La función $f$ es continua,
+convexa y lineal por tramos, y en un punto $c$ distinto de todos los $v_i$
+su pendiente es $L(c) - R(c)$, donde $L(c)$ y $R(c)$ son el número de
+personas con valor menor y mayor que $c$. Si $n$ es impar, la pendiente cambia de
+signo en el valor de la persona central, que es el mínimo. Si $n$ es par y las dos
+personas centrales tienen valores $a < b$, entonces para todo $c \in (a, b)$ se
+cumple $L(c) = R(c) = n/2$: la pendiente es cero y $f$ es constante en
+$[a, b]$. Por lo tanto, tomar la central inferior, la central superior o
+el promedio de ambas da exactamente la misma polarización. Por ejemplo, con $n = 2$,
+$pf = (1, 1)$ y $v = (0.2, 0.8)$ se tiene $f(0.2) = f(0.8) = f(0.5) = 0.6$.
+De aquí también se obtiene $\Pol(pf, v) = \min_c f(c)$, la propiedad usada en la
+sección anterior: la polarización es el menor esfuerzo total necesario para llevar a toda la población a un
+consenso, como la describe la sección~2.1 del enunciado.
+
+\subsection{Tipo de modelo: lineal, entero o mixto}
+\label{sec:tipo}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{p{4.3cm}p{4.2cm}p{5.2cm}}
+    \toprule
+    Elemento & Tipo & Por qué \\
+    \midrule
+    $x_{i,j}$, $pf_j$, $w_{c,j}$ & variables enteras & cuentan personas \\
+    $y_c$ & variables binarias & elige el centro \\
+    costo total, polarización & variables continuas & combinaciones lineales de enteras con coeficientes reales \\
+    \eqref{r:cons}, \eqref{r:cota}, \eqref{r:pf} & lineales sobre enteras & sumas con coeficientes $0$ y $1$ \\
+    \eqref{r:costo}, \eqref{r:movs} & lineales sobre enteras & $\gamma_{i,j}$ y $|j-i|$ son constantes \\
+    \eqref{r:y} & lineal sobre binarias & cardinalidad uno \\
+    \eqref{r:bigm} & lineal, entera mixta (binaria--entera) & restricción Big-M con $M = n$ \\
+    \eqref{r:w} & lineal sobre enteras & reparte $pf_j$ entre los centros \\
+    Objetivo & lineal & $|v_j - v_c|$ es constante \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+El modelo es un problema de programación lineal \emph{entera mixta}: todas las
+restricciones y el objetivo son lineales, la mayor parte de las variables son
+enteras y una parte binarias, y las dos únicas cantidades continuas están
+determinadas por las enteras. No hay productos de variables ni valores absolutos de
+variables: los valores absolutos $|v_j - v_c|$ y $|j-i|$ son constantes calculadas
+de los datos. La restricción~\eqref{r:bigm} es la única que mezcla variables
+binarias y enteras, y su constante $M = n$ es la cota natural de $w_{c,j}$, la
+más ajustada posible.
+
+\subsection{Adecuación del modelo al problema}
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{p{7.2cm}p{4.2cm}}
+    \toprule
+    Regla del enunciado (sección 2.3) & Restricción \\
+    \midrule
+    Cada persona tiene una y sólo una opinión, antes y después & \eqref{r:cons}, \eqref{r:pf} \\
+    No se pueden mover más personas de las que había en una opinión & \eqref{r:cons}, \eqref{r:cota} \\
+    El costo de mover $x$ personas de $i$ a $j$ es $c_{i,j}(1+p_i/n)\,x$, más $ce_j\,x$ si $p_j = 0$ & \eqref{r:costo} con $\gamma_{i,j}$ \\
+    El costo total no supera $ct$ & \eqref{r:costo} \\
+    Mover una persona de $i$ a $j$ cuenta $|j-i|$ movimientos; el total no supera $MaxMovs$ & \eqref{r:movs} \\
+    Se minimiza la polarización $\sum_i p_i\,|v_i - \mathrm{mediana}|$ & objetivo y \eqref{r:y}--\eqref{r:w} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent En $\gamma_{i,j}$ se usa $p_i$ y $p_j$ \emph{iniciales}, como lo define el enunciado, y
+no los de la distribución final.
+
+\subsection{Ejemplo de la sección 2.4 del enunciado}
+\label{sec:ejemplo}
+
+La instancia tiene $n = 20$, $m = 5$, $p = (12,4,0,4,0)$, $v = (0, 0.25, 0.5, 0.75, 1)$,
+$ct = 20$ y $MaxMovs = 18$. La polarización inicial es $4$ (la mediana es $v_1 = 0$ y
+$4\cdot 0.25 + 4 \cdot 0.75 = 4$). La tabla muestra cuatro salidas que cumplen todas las
+restricciones; el costo, los movimientos y la polarización se recalcularon con
+\texttt{modelo/polarizacion.py}.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabular}{lllrrr}
+    \toprule
+    Salida & Movimientos ($x_{i,j}$) & $pf$ & Costo & Movs. & $\Pol$ \\
+    \midrule
+    A & ninguno & $(12,4,0,4,0)$ & $0$ & $0$ & $4$ \\
+    B & $x_{4,2}=4$ & $(12,8,0,0,0)$ & $9.6$ & $8$ & $2$ \\
+    C & $x_{4,1}=4$ & $(16,4,0,0,0)$ & $19.2$ & $12$ & $1$ \\
+    D & $x_{2,1}=4,\ x_{4,1}=2,\ x_{4,2}=2$ & $(18,2,0,0,0)$ & $19.2$ & $14$ & $0.5$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+A, B y C no son óptimas: D tiene una polarización menor. D es una solución óptima, con
+$\Pol = 0.5$: MiniZinc con CBC y con Gecode la reporta como óptima
+(\texttt{OPTIMAL\_SOLUTION}), y la prueba \texttt{pruebas/test\_ejemplo.py} enumera todas las
+formas de repartir a las personas que cumplen $ct$ y $MaxMovs$ y obtiene el mismo valor. No se puede llegar a consenso: mover a las
+8 personas de las opiniones 2 y 4 a la opinión 1 cuesta $4.8 + 19.2 = 24 > 20$.
+
+% =====================================================================
 \section{Detalles importantes de implementación}
 
-\section{Análisis de los árboles generados}
+\subsection{Linealización de la mediana y del valor absoluto}
+\label{sec:implementacion-previa}
 
+La primera versión del modelo calculaba la mediana con una variable entera $k$ y
+condiciones sobre sumas acumuladas de $pf$ para cada opinión candidata
+($k = kk \Rightarrow \sum_{v_i < v_{kk}} pf_i < t \;\wedge\; \sum_{v_i \le v_{kk}} pf_i \ge t$),
+y calculaba la polarización con otras implicaciones. Un solver MIP debe convertir cada
+implicación en restricciones Big-M, y su relajación lineal suele quedar débil, con lo que
+el árbol de branch and bound crece. Con esa versión, la
+instancia propia de $n=5000$ y $m=30$ (\texttt{MiInstancia4}) tardaba unos 100~s y la de $n=10000$ y $m=40$
+(\texttt{MiInstancia5}) no se resolvía en 120~s.
+
+La versión final usa la propiedad de la sección~\ref{sec:objetivo}: como se minimiza la
+polarización, basta elegir un centro, lo que se modela con las binarias $y_c$ y los
+pesos $w_{c,j}$. Así no hay una condición sobre sumas acumuladas, la restricción
+Big-M~\eqref{r:bigm} usa la constante más ajustada y el objetivo es lineal. Los valores
+absolutos son constantes porque sólo involucran parámetros, y el costo de cada
+movimiento también (incluida la condición $p_j = 0$, que depende de un parámetro).
+Esto evita las dos fuentes habituales de no linealidad: productos de variables y
+valor absoluto de una variable.
+
+Dos decisiones menores: se restringe $x_{i,j} \le p_i$ y se deja la
+restricción redundante $\sum_j pf_j = n$, porque acotan los dominios y ayudan tanto a la
+propagación (Gecode) como a la relajación lineal (CBC).
+
+\subsection{Solver elegido}
+
+La aplicación usa por defecto \textbf{COIN-BC (CBC)}, un solver de programación
+entera mixta: resuelve la relajación lineal, ramifica sobre las variables enteras con
+fracciones y poda con la cota de la relajación y con cortes. Como el modelo es lineal
+(sección~\ref{sec:tipo}), es el tipo de problema para el que está diseñado. \textbf{Gecode} se deja como opción en la interfaz:
+es un solver de programación con restricciones que no usa relajación lineal, propaga
+dominios y busca por ramificación; se compara con CBC en la sección~\ref{sec:solvers}.
+
+HiGHS, otro solver MIP, forma parte de la instalación de MiniZinc pero requiere su
+biblioteca, que no estaba disponible en la máquina de pruebas; por eso la comparación
+usa sólo CBC y Gecode.
+
+\subsection{Interfaz gráfica}
+
+La interfaz está hecha con Python y \texttt{pywebview} (HTML, CSS y JavaScript dentro de una
+ventana de escritorio) y sigue una separación modelo--vista--controlador:
+\begin{itemize}
+  \item \textbf{Modelo} (\texttt{modelo/}): lectura y validación de la entrada
+    (\texttt{.mpl} y \texttt{.dzn}), conversión a \texttt{.dzn}, ejecución de MiniZinc como
+    proceso externo y verificación de la solución.
+  \item \textbf{Controlador} (\texttt{controlador/controller.py}): la clase \texttt{Api}
+    que expone a la vista las operaciones cargar archivo, validar, guardar como \texttt{.mpl},
+    guardar \texttt{DatosProyecto.dzn} y ejecutar.
+  \item \textbf{Vista} (\texttt{vista/}): formulario con $n$, $m$, $ct$, $MaxMovs$, los
+    vectores $p$, $v$ y $ce$ y la matriz de costos, que se pueden editar o cargar de un
+    archivo \texttt{.mpl}; selector de solver, y panel de resultados.
+\end{itemize}
+Al pulsar \emph{Ejecutar} se valida la entrada (por ejemplo, que $\sum p_i = n$ y que
+las dimensiones coincidan con $m$), se crea \texttt{DatosProyecto.dzn}, se ejecuta
+\texttt{Proyecto.mzn} con un límite de 60 s y se muestran: la matriz $x$ de movimientos, la
+distribución final, la mediana, la polarización, el costo frente a $ct$, los
+movimientos frente a $MaxMovs$, el estado de la solución y el tiempo. Los valores de
+polarización, costo y movimientos \textbf{no se toman de MiniZinc}: se recalculan
+en Python a partir de la matriz $x$ y de los datos de entrada, de forma que la interfaz
+muestra directamente si se cumplen las restricciones y detecta cualquier diferencia con
+el modelo. Si se agota el tiempo, la interfaz muestra la mejor solución encontrada y
+avisa que no se probó su optimalidad.
+
+\subsection{Verificación automática}
+
+El repositorio incluye pruebas con \texttt{pytest} (94 en la versión final): lectura y
+validación de entradas, casos borde, cálculo de la mediana y la polarización,
+ejecución real de MiniZinc con CBC y Gecode sobre el ejemplo de la sección 2.4 (con la
+enumeración exhaustiva de su óptimo) y sobre cinco instancias oficiales, y los mensajes
+por estado del solver. Esto permite cambiar el modelo y verificar que
+los resultados no cambian.
+
+% =====================================================================
+\section{Análisis de los árboles generados}
+\label{sec:arboles}
+
+\input{arboles}
+
+% =====================================================================
 \section{Pruebas}
 
+\subsection{Procedimiento}
+
+Todas las pruebas se ejecutaron en un AMD Ryzen 5 5600X con 31~GB de memoria, MiniZinc 2.10.1,
+COIN-BC 2.10.13 y Gecode 6.4.0, con el modelo \texttt{Proyecto.mzn} sin modificaciones
+entre instancias. El script \texttt{pruebas/bateria.py} corre el modelo sobre cada
+instancia y guarda en un CSV el valor, el estado (óptimo probado o no) y el tiempo de pared;
+los CSV están en \texttt{informe/resultados/} y las tablas de este informe se generan de
+ellos con \texttt{informe/generar\_tablas.py}. El límite de tiempo fue de 60~s por instancia, salvo CBC en las instancias propias, con 120~s. Un valor marcado con $^{\dagger}$ es la mejor
+solución encontrada al agotar el tiempo, sin prueba de optimalidad. Además de las
+tablas, cada solución se recalculó con \texttt{modelo/polarizacion.py}, independiente del
+modelo MiniZinc, y las pruebas automáticas comparan polarización, costo y movimientos.
+
+\subsection{Instancias del proyecto (DatosProyecto)}
+
+Son las 30 instancias \texttt{MinPol1}--\texttt{MinPol30} del campus, con sus valores esperados
+(tabla~\ref{tab:oficial}). Tienen entre $n=5$ y $n=200$ personas y entre $m=3$ y $m=20$
+opiniones. La instancia \texttt{Prueba31} viene en el mismo archivo comprimido, no tiene valor
+esperado y se incluye como una instancia más grande ($n=1000$, $m=20$).
+
+\begin{table}[H]
+  \centering
+  \scriptsize
+  \caption{Resultados sobre \texttt{DatosProyecto}. $^{\dagger}$: sin prueba de optimalidad al llegar al límite de 60~s.}
+  \label{tab:oficial}
+  \input{tabla_oficial}
+\end{table}
+
+\subsection{Instancias propias (MisInstancias)}
+
+Las cinco instancias propias (directorio \texttt{MisInstancias}) crecen en tamaño y
+en dispersión: algunas opiniones empiezan vacías, lo que activa el costo extra $ce_j$,
+y los límites $ct$ y $MaxMovs$ están ajustados para que las restricciones sean
+activas.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Resultados sobre \texttt{MisInstancias}. $^{\dagger}$: sin prueba de optimalidad al llegar al límite de 60~s.}
+  \label{tab:propias}
+  \input{tabla_propias}
+\end{table}
+
+% =====================================================================
 \section{Análisis}
+\label{sec:analisis}
 
+\subsection{Resultados frente a los valores esperados}
+
+Las 30 instancias de \texttt{DatosProyecto} se resolvieron con CBC y un límite de 60
+segundos por instancia. En todas el solver terminó demostrando optimalidad
+(\texttt{OPTIMAL\_SOLUTION}), la más lenta en 3.6~s (tabla~\ref{tab:oficial}). Cada solución
+se recalculó de forma independiente con \texttt{modelo/polarizacion.py}
+(polarización, costo y movimientos), y los valores coincidieron con los del modelo.
+
+En 22 instancias la polarización obtenida coincide exactamente con el valor esperado. En
+otras seis la diferencia es de $0.001$, y en dos (MinPol28 y MinPol29) el modelo
+encuentra un valor menor que el esperado.
+
+\paragraph{Diferencias de $0.001$.} En seis instancias (MinPol10, 14, 17, 18,
+20 y 21) el valor esperado es exactamente $0.001$ menor que el obtenido; por
+ejemplo, $9.686$ frente a $9.687$ en MinPol10. Como los datos tienen a lo sumo
+tres decimales, la polarización exacta es un múltiplo de $0.001$ y el modelo
+la obtiene sin error. La diferencia se explica porque los valores esperados
+parecen \emph{truncados} a tres decimales a partir de un cálculo en punto
+flotante: en MinPol17, por ejemplo, la suma en punto flotante da
+$14.171999\ldots$, que truncada es $14.171$ (el valor esperado) aunque el valor
+exacto es $14.172$. Esto también explica que la diferencia vaya siempre en la
+misma dirección.
+
+\paragraph{MinPol28 y MinPol29: el modelo encuentra un valor menor que el
+esperado.} En estas dos instancias la polarización obtenida es bastante menor
+que la esperada (tabla~\ref{tab:28-29}).
+
+\begin{table}[H]
+  \centering
+  \caption{Instancias en las que el modelo mejora el valor esperado.}
+  \label{tab:28-29}
+  \begin{tabular}{lrrrrr}
+    \toprule
+    Instancia & Pol.\ inicial & Esperado & Obtenido & Costo ($ct$) & Movs.\ ($MaxMovs$) \\
+    \midrule
+    MinPol28 & 16.860 & 14.683 & 10.468 & 35.420 (40.44) & 31 (31) \\
+    MinPol29 & 30.000 & 29.999 & 22.500 & 20.556 (60.02) & 30 (30) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+En ambas instancias $n = 100$, $m = 5$ y $p = (20, 20, 20, 20, 20)$, así que
+no hay costos extra (ninguna opinión está vacía al inicio). Las
+soluciones se pueden comprobar a mano:
+
+\begin{itemize}
+  \item \textbf{MinPol29} ($v = (0, 0.25, 0.5, 0.75, 1)$). Se mueven 10 personas
+    de la opinión 1 a la 2 y 10 de la 1 a la 3.
+    \begin{itemize}
+      \item Movimientos: $10 \cdot 1 + 10 \cdot 2 = 30 \le 30$.
+      \item Costo: $(0.511 \cdot 10 + 1.202 \cdot 10)(1 + 20/100) = 20.556 \le 60.02$.
+      \item Distribución final: $pf = (0, 30, 30, 20, 20)$. Los acumulados son
+        $0, 30, 60$, así que la mediana es $v_3 = 0.5$.
+      \item Polarización: $30 \cdot 0.25 + 30 \cdot 0 + 20 \cdot 0.25 + 20 \cdot 0.5 = 22.5$.
+    \end{itemize}
+  \item \textbf{MinPol28} ($v = (0.289, 0.51, 0.683, 0.694, 0.948)$). Se mueven
+    13 personas de la opinión 1 a la 3 y 5 de la 5 a la 4.
+    \begin{itemize}
+      \item Movimientos: $13 \cdot 2 + 5 \cdot 1 = 31 \le 31$.
+      \item Costo: $(0.739 \cdot 13 + 3.982 \cdot 5)(1.2) = 35.420 \le 40.44$.
+      \item Distribución final: $pf = (7, 20, 33, 25, 15)$. Los acumulados son
+        $7, 27, 60$, así que la mediana es $v_3 = 0.683$.
+      \item Polarización:
+        $7 \cdot 0.394 + 20 \cdot 0.173 + 33 \cdot 0 + 25 \cdot 0.011 + 15 \cdot 0.265 = 10.468$.
+    \end{itemize}
+\end{itemize}
+
+Las dos soluciones cumplen todas las restricciones de la sección~2.3 del
+enunciado, así que el óptimo de cada instancia es a lo sumo $10.468$ y $22.5$,
+respectivamente. Los valores esperados ($14.683$ y $29.999$) no pueden ser
+óptimos con esas reglas. Además, CBC demostró que no existe una solución
+mejor que la encontrada dentro del modelo.
+
+El cambio de definición de la mediana no explica la diferencia: como se mostró
+en la sección~\ref{sec:mediana}, tomar la central superior o el promedio da la
+misma polarización. La explicación más probable es que los valores esperados
+de estas dos instancias sean la mejor solución que encontró el modelo de
+referencia, quizá detenido por un límite de tiempo, y no el óptimo. El propio
+enunciado contempla esa posibilidad para las instancias propuestas («el valor
+del óptimo, o por lo menos el valor de la mejor solución que su grupo haya
+encontrado»). Llama la atención que en MinPol29 el valor esperado, $29.999$,
+apenas mejora la polarización inicial de $30$. Esta es una hipótesis: no se tuvo
+acceso al modelo de referencia para confirmarla.
+
+\subsection{Tiempo de ejecución según el tamaño y la naturaleza de la instancia}
+
+La tabla~\ref{tab:propias} y la tabla~\ref{tab:oficial} permiten ver cómo cambia el
+tiempo de CBC con el tamaño de la instancia:
+
+\begin{itemize}
+  \item \textbf{Instancias pequeñas ($m \le 10$).} Se resuelven en menos de 1~s
+    (el máximo es 0.76~s), incluida \texttt{MinPol24} con $n = 200$.
+  \item \textbf{$m = 20$.} Las cuatro instancias con $m=20$ tardan entre 0.7 y 3.6~s:
+    \texttt{MiInstancia3} ($n=1000$) 0.7~s, \texttt{Prueba31} ($n=1000$) 1.8~s,
+    \texttt{MinPol19} y \texttt{MinPol20} ($n=100$) 3.2 y 3.6~s. Las dos de $n=1000$ son más
+    rápidas que las de $n=100$, así que el número de personas $n$ no es lo que domina el
+    tiempo: entra al modelo como cota de las variables y como constante del Big-M, no como
+    cantidad de variables.
+  \item \textbf{$m$ creciente.} Con $m = 30$ y $m = 40$ el tiempo pasa a 20~s
+    (\texttt{MiInstancia4}, $n=5000$) y 53~s (\texttt{MiInstancia5}, $n=10000$). El
+    modelo tiene más de $2m^2$ variables enteras ($x$ y $w$, además de $pf$ y $y$), así que pasar
+    de $m=20$ a $m=40$ multiplica por cuatro el número de variables. En estos datos $n$ y $m$ crecen
+    juntos, así que no se puede separar por completo el efecto de cada uno.
+  \item \textbf{La naturaleza de los datos también influye.} Con el mismo $m = 20$, las dos
+    instancias de $n=1000$ son más rápidas que las de $n=100$. \texttt{MinPol19} y
+    \texttt{MinPol20} tienen límites de movimientos muy bajos para 100 personas ($MaxMovs = 14$ y $4$),
+    lo que podría explicar que el solver necesite más ramificaciones para demostrar el óptimo;
+    no se hizo un experimento que lo confirme.
+\end{itemize}
+
+\subsection{Comparación entre solvers y entre formulaciones}
+\label{sec:solvers}
+
+Se comparó CBC (programación entera, relajación lineal) con Gecode (programación con
+restricciones) y, con cada uno, dos formulaciones del mismo problema: la versión inicial del modelo
+(la mediana con implicaciones, sección~\ref{sec:implementacion-previa}) y la versión final con
+binarias. Las tablas~\ref{tab:resumen} y~\ref{tab:versiones} resumen las
+pruebas.
+
+\begin{table}[H]
+  \centering
+  \small
+  \caption{Resumen sobre las 30 instancias oficiales (límite 60~s por instancia).}
+  \label{tab:resumen}
+  \input{tabla_resumen}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \scriptsize
+  \caption{Las dos formulaciones en las instancias en las que más difieren: valor y, entre paréntesis,
+  tiempo en segundos. $^{\dagger}$: sin prueba de optimalidad al llegar al límite (60~s; 120~s para CBC en las propias).}
+  \label{tab:versiones}
+  \input{tabla_versiones}
+\end{table}
+
+Los resultados muestran lo siguiente:
+\begin{itemize}
+  \item \textbf{CBC resuelve todo con prueba de optimalidad; Gecode no.} Con la formulación
+    final, CBC prueba el óptimo en las 30 instancias oficiales y en las cinco propias.
+    Gecode prueba 20 de las 30 oficiales y ninguna de las cinco propias. CBC se beneficia de la
+    relajación lineal, que da una cota; Gecode sólo propaga y su árbol crece muy
+    rápido (sección~\ref{sec:arboles}).
+  \item \textbf{La formulación con binarias escala mejor en CBC.} En las instancias
+    propias grandes, la versión final resuelve \texttt{MiInstancia4} en 20~s frente a
+    102~s, y \texttt{MiInstancia5} en 53~s con prueba de optimalidad, frente a un valor
+    de 1\,198.6 sin prueba al cabo de 120~s con las implicaciones.
+  \item \textbf{Pero es algo más lenta en las instancias oficiales.} Con CBC, el tiempo total
+    sobre las 30 oficiales pasa de 4.5 a 13.7~s y el máximo de 0.3 a 3.6~s. Ambas versiones
+    resuelven todo, así que para el tamaño de esas instancias la diferencia no es relevante, pero
+    es un costo real: la formulación final tiene $m^2$ variables $w_{c,j}$ más.
+  \item \textbf{Con Gecode la formulación final es peor.} Prueba 20 instancias oficiales
+    frente a 23 con las implicaciones, y en los casos que no cierra llega a valores peores
+    (por ejemplo, $16.384$ frente a $10.770$ en MinPol11). Una explicación posible, que no se
+    verificó, es que las variables $w_{c,j}$ y $y_c$ agregan decisiones sobre las que Gecode
+    debe ramificar.
+\end{itemize}
+
+% =====================================================================
 \section{Video explicativo de la interfaz gráfica}
+\label{sec:video}
 
+Enlace al video: \texttt{PENDIENTE: pegar aquí el enlace antes de generar el PDF final}.
+
+% =====================================================================
 \section{Conclusiones}
+
+\paragraph{Corrección.} El modelo de la sección~\ref{sec:modelo} resuelve MinPol tal como lo
+define el enunciado. Su valor óptimo es $\min_x \Pol(pf(x),v)$ (sección~\ref{sec:objetivo}),
+y los resultados lo respaldan: coincide con el valor esperado en 22 de las 30 instancias oficiales, difiere
+en $0.001$ en otras 6 (los valores esperados parecen truncados) y encuentra
+soluciones mejores en MinPol28 y MinPol29, que se comprueban a mano. Cada solución se recalculó
+con una implementación independiente en Python, y el óptimo del ejemplo del enunciado se
+confirmó por enumeración exhaustiva.
+
+\Needspace{8\baselineskip}
+\paragraph{Bondades.}
+\begin{itemize}
+  \item Es un modelo \emph{lineal entero mixto} sin productos de variables ni valores absolutos
+    de variables (sección~\ref{sec:tipo}), lo que permite usar un solver MIP con relajación lineal.
+  \item La propiedad de la mediana (la mediana minimiza la suma de distancias absolutas)
+    elimina de la formulación la condición sobre sumas acumuladas y deja un modelo corto, de
+    ocho familias de restricciones.
+  \item Con CBC se demostró el óptimo de las 30 instancias oficiales, de \texttt{Prueba31} y de las
+    cinco instancias propias, la más lenta en 53~s.
+  \item Es genérico: no supone que $v$ esté ordenado ni que haya opiniones vacías, y se
+    probó con instancias de $m = 3$ a $m = 40$ y de $n = 5$ a $n = 10000$.
+\end{itemize}
+
+\Needspace{8\baselineskip}
+\paragraph{Falencias.}
+\begin{itemize}
+  \item \textbf{Escalamiento en $m$.} El número de variables crece como $m^2$. \texttt{MiInstancia5}
+    ($m = 40$) tarda 53~s, cerca del límite de 60~s de la interfaz; no se probaron instancias
+    mayores, que probablemente superen ese límite.
+  \item \textbf{Gecode no es competitivo.} Con la formulación final prueba el óptimo en 20 de
+    las 30 instancias oficiales y en ninguna de las propias. La formulación mejora a CBC pero empeora
+    a Gecode (sección~\ref{sec:solvers}), de modo que el modelo está ajustado a solvers MIP.
+  \item \textbf{Tiempo en instancias pequeñas.} Con CBC, la formulación final es algo más lenta que
+    la inicial en las oficiales (13.7~s frente a 4.5~s en total), aunque ambas las resuelven todas.
+  \item \textbf{Valores esperados dudosos.} No se pudo confirmar con el modelo de referencia por qué
+    los valores esperados de MinPol28 y MinPol29 son peores que los que encuentra el modelo; es
+    una pregunta que conviene plantear al profesor.
+  \item \textbf{Cobertura de la comparación.} Sólo se compararon CBC y Gecode, en una máquina, y
+    HiGHS no se pudo ejecutar porque faltaba su biblioteca.
+\end{itemize}
+
+\paragraph{Eficiencia.} El tiempo de CBC depende sobre todo de $m$ y de la naturaleza
+de los datos, y no del número de personas $n$ (sección~\ref{sec:analisis}). La eficiencia
+se mejoró cambiando la formulación, no el solver: sustituir la mediana por implicaciones con la
+elección de un centro con binarias redujo \texttt{MiInstancia4} de 102 a 20~s y permitió resolver
+\texttt{MiInstancia5}, que con las implicaciones no se cerraba en 120~s (1\,198.6 sin
+prueba). El costo fue un modelo algo más lento en las instancias pequeñas y peor
+para Gecode. Es decir, la eficiencia depende del par formulación--solver: una misma formulación
+puede ser más rápida en un solver y más lenta en otro.
+
+\paragraph{Optimalidad.} Cuando CBC termina con \texttt{OPTIMAL\_SOLUTION}, el valor es el
+óptimo del modelo, que por la demostración de la sección~\ref{sec:objetivo} es el óptimo de MinPol.
+Eso ocurre en las 36 instancias con CBC. Cuando el solver llega al límite de tiempo, como Gecode en
+MinPol11, MinPol19 y las propias, el valor es sólo una cota superior del óptimo y la interfaz lo avisa
+(``Solución no óptima \ldots es la mejor encontrada''). El valor esperado de \texttt{MiInstancia5} que se había
+anotado al inicio (605.613) no era el óptimo: el modelo final prueba que el óptimo es $605.278$, y
+se corrigió en \texttt{MisInstancias/resultados\_esperados.csv}.
+
+\paragraph{Mejoras posibles.} (No probadas.) Ejecutar la comparación con HiGHS; buscar cotas más ajustadas que
+$n$ para el Big-M $w_{c,j} \le n\,y_c$; y consultar con el
+profesor la definición de los valores esperados de MinPol28 y MinPol29.
 
 \end{document}

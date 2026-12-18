@@ -1,0 +1,149 @@
+% Sección "Análisis de los árboles generados". Requiere \usepackage{amsmath}.
+\subsection{Funcionamiento de Branch and Bound}
+Branch and Bound resuelve primero la \emph{relajación lineal} (las variables enteras pueden
+tomar valores reales). Como se minimiza, su valor $z$ es una cota inferior de cualquier
+solución entera del subproblema. Si la solución tiene una variable entera $u$ con valor
+fraccionario $a$, se ramifica en $u \le \lfloor a \rfloor$ y $u \ge \lfloor a \rfloor + 1$.
+Un nodo se poda si es infactible, si su solución ya es entera (pasa a ser la mejor
+conocida, o \emph{incumbente}, si mejora la anterior) o si su cota no es menor que la incumbente.
+
+\subsection{Ejemplo pequeño resuelto a mano}
+Sea $n=4$, $m=3$, $p=(2,0,2)$, $v=(0,\,0.5,\,1)$, $ce=(1,1,1)$, $ct=6$, $MaxMovs=3$ y
+\[
+c=\begin{pmatrix}0&2&3\\2&0&2\\3&2&0\end{pmatrix}.
+\]
+Los costos unitarios efectivos son: de 1 a 2, $4$; de 1 a 3, $4.5$; de 3 a 1, $4.5$; de 3 a 2, $4$.
+Para ramificar se usa la forma lineal explícita de la mediana: $y_k\in\{0,1\}$ elige la opinión
+central y $w_{kj}\ge 0$ es la población de $j$ cuando el centro es $k$:
+\begin{align*}
+\min\ & \textstyle\sum_{k,j} |v_j-v_k|\, w_{kj} \\
+\text{s.a. } & \textstyle\sum_j x_{ij}=p_i, \quad \sum_k w_{kj}=\sum_i x_{ij}, \quad
+w_{kj}\le n\,y_k, \quad \sum_k y_k=1,
+\end{align*}
+más los límites de costo y movimientos. Esta forma no obliga a que $k$ sea la mediana, pero en el óptimo lo es, porque la mediana
+minimiza la suma de distancias absolutas (sección~\ref{sec:objetivo}). Es exactamente la formulación
+que usa \texttt{Proyecto.mzn}.
+
+Se recorre en profundidad, primero la rama $\le$, ramificando antes sobre $y$. Cada relajación
+se resolvió con HiGHS. Solo se listan los valores no nulos ($x_{2j}=0$ porque $p_2=0$).
+
+\begin{center}
+\begin{tabular}{llrll}
+Nodo & Rama añadida & $z$ & Solución relajada & Resultado \\ \hline
+P1 & (raíz) & 0 & $x_{11}{=}2,\ x_{31}{=}1.33,\ x_{33}{=}0.67,\ y_1{=}0.83,\ y_3{=}0.17$ & ramifica $y_1$ \\
+P2 & $y_1\le0$ & 0.25 & $x_{11}{=}0.5,\ x_{12}{=}1.5,\ x_{33}{=}2,\ y_2{=}y_3{=}0.5$ & ramifica $y_2$ \\
+P3 & $y_2\le0$ & 0.667 & $x_{11}{=}0.67,\ x_{13}{=}1.33,\ x_{33}{=}2,\ y_3{=}1$ & ramifica $x_{11}$ \\
+P4 & $x_{11}\le0$ & -- & -- & infactible \\
+P5 & $x_{11}\ge1$ & 1 & $x_{11}{=}1,\ x_{13}{=}1,\ x_{33}{=}2,\ y_3{=}1$ & \textbf{incumbente} \\
+P6 & $y_2\ge1$ & 1.25 & $x_{11}{=}2,\ x_{32}{=}1.5,\ x_{33}{=}0.5,\ y_2{=}1$ & poda por cota \\
+P7 & $y_1\ge1$ & 0.667 & $x_{11}{=}2,\ x_{31}{=}1.33,\ x_{33}{=}0.67,\ y_1{=}1$ & ramifica $x_{31}$ \\
+P8 & $x_{31}\le1$ & 0.813 & $x_{11}{=}2,\ x_{31}{=}1,\ x_{32}{=}0.375,\ x_{33}{=}0.625,\ y_1{=}1$ & ramifica $x_{32}$ \\
+P9 & $x_{32}\le0$ & 1 & $x_{11}{=}2,\ x_{31}{=}1,\ x_{33}{=}1,\ y_1{=}1$ & poda por cota \\
+P10 & $x_{32}\ge1$ & 1.056 & $x_{11}{=}2,\ x_{31}{=}0.44,\ x_{32}{=}1,\ x_{33}{=}0.56,\ y_1{=}1$ & poda por cota \\
+P11 & $x_{31}\ge2$ & -- & -- & infactible \\
+\end{tabular}
+\end{center}
+
+\begin{center}
+\setlength{\unitlength}{1.3mm}
+\begin{picture}(118,66)(0,6)
+\qbezier(60,63)(45.0,57.0)(30,52)
+\qbezier(60,63)(76.0,57.0)(92,52)
+\qbezier(30,45)(23.0,39.0)(16,34)
+\qbezier(30,45)(38.0,39.0)(46,34)
+\qbezier(16,27)(11.0,21.0)(6,16)
+\qbezier(16,27)(21.5,21.0)(27,16)
+\qbezier(92,45)(85.0,39.0)(78,34)
+\qbezier(92,45)(100.0,39.0)(108,34)
+\qbezier(78,27)(73.0,21.0)(68,16)
+\qbezier(78,27)(84.0,21.0)(90,16)
+\put(60,66){\makebox(0,0){\shortstack{\footnotesize P1\\\footnotesize 0}}}
+\put(30,48){\makebox(0,0){\shortstack{\footnotesize P2\\\footnotesize 0.25}}}
+\put(92,48){\makebox(0,0){\shortstack{\footnotesize P7\\\footnotesize 0.667}}}
+\put(16,30){\makebox(0,0){\shortstack{\footnotesize P3\\\footnotesize 0.667}}}
+\put(46,30){\makebox(0,0){\shortstack{\footnotesize P6\\\footnotesize 1.25 poda}}}
+\put(78,30){\makebox(0,0){\shortstack{\footnotesize P8\\\footnotesize 0.813}}}
+\put(108,30){\makebox(0,0){\shortstack{\footnotesize P11\\\footnotesize infact.}}}
+\put(6,12){\makebox(0,0){\shortstack{\footnotesize P4\\\footnotesize infact.}}}
+\put(27,12){\makebox(0,0){\shortstack{\footnotesize P5\\\footnotesize 1 entera}}}
+\put(68,12){\makebox(0,0){\shortstack{\footnotesize P9\\\footnotesize 1 poda}}}
+\put(90,12){\makebox(0,0){\shortstack{\footnotesize P10\\\footnotesize 1.056 poda}}}
+\end{picture}
+\end{center}
+El óptimo es $z=1$ (nodo P5): se mueve una persona de la opinión 1 a la 3, quedan
+$(1,0,3)$, la mediana es $1$, el costo es $4.5\le6$ y hay $2\le3$ movimientos. MiniZinc da el
+mismo valor para el problema entero.
+
+\subsection{Ejemplos grandes con el visualizador de MiniZinc}
+Con Gecode Gist, el visualizador de árboles de MiniZinc, se exploró el árbol completo de
+branch and bound que genera \texttt{Proyecto.mzn} (opción \emph{All solutions}, que
+busca mejores soluciones hasta agotar el árbol). En las figuras~\ref{fig:gist-ejemplo}, \ref{fig:gist-minpol1} y~\ref{fig:gist-minpol7}, un círculo azul es un
+nodo en el que se ramifica, un cuadrado rojo es un fallo (el nodo no puede mejorar la
+incumbente o es infactible), un rombo verde es una solución que mejora a la anterior, el
+rombo naranja es la mejor solución (el óptimo) y un triángulo rojo es un subárbol fallido
+colapsado. La esquina inferior derecha de cada captura da la profundidad y el número de
+soluciones, fallos y nodos de ramificación.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figuras/gist_ejemplo24.jpg}
+  \caption{Árbol de Gecode Gist para el ejemplo de la sección 2.4 ($n=20$, $m=5$):
+  profundidad 22, 15 soluciones, 38 fallos y 52 nodos de ramificación; el óptimo es $0.5$.
+  Captura del entorno local de pruebas.}
+  \label{fig:gist-ejemplo}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figuras/gist_minpol1.jpg}
+  \caption{Árbol para \texttt{MinPol1} ($n=5$, $m=5$): profundidad 25, 14 soluciones,
+  62 fallos y 75 nodos de ramificación; el óptimo es $0.09$. Captura del entorno local de pruebas.}
+  \label{fig:gist-minpol1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figuras/gist_minpol7.jpg}
+  \caption{Árbol para \texttt{MinPol7}: profundidad 27, 19 soluciones, 755 fallos y 773
+  nodos de ramificación; el óptimo es $3.085$. Captura del entorno local de pruebas.}
+  \label{fig:gist-minpol7}
+\end{figure}
+
+\paragraph{Cómo funcionó branch and bound.} En los tres árboles se ve el mecanismo:
+\begin{itemize}
+  \item Cada rombo verde es una incumbente. Al encontrarla, Gecode agrega la restricción
+    ``la polarización debe ser menor que la de esta solución'', y el árbol que sigue sólo
+    explora lo que pueda mejorarla. Por eso las soluciones sucesivas son cada vez mejores y
+    la última (rombo naranja) es el óptimo.
+  \item Los cuadrados rojos son las podas: ramas donde la propagación de las restricciones
+    de costo, movimientos y cota de la incumbente deja un dominio vacío. Cuanto más
+    ajustada está la incumbente, más temprano se poda.
+  \item Los árboles son profundos y angostos (profundidad 22 a 27) y tienen muchos
+    fallos aislados. En parte se explica porque la conservación (cada fila de $x$ suma $p_i$)
+    y los límites de costo y de movimientos dejan poca libertad después de cada decisión.
+  \item El tamaño crece muy rápido con la instancia: de 105 nodos en el ejemplo a
+    1\,547 en \texttt{MinPol7} (suma de soluciones, fallos y nodos de ramificación de la
+    captura), y a millones de nodos en las instancias de la tabla siguiente.
+\end{itemize}
+
+\subsection{Gecode frente a CBC: estadísticas de nodos}
+Estadísticas de \texttt{minizinc -s} con \texttt{Proyecto.mzn} y límite de 60 s:
+\begin{center}
+\begin{tabular}{lrrrr}
+Instancia & Gecode: nodos & Gecode: valor & CBC: nodos & CBC: valor \\ \hline
+Ejemplo 2.4 & 103 & 0.5 & 0 & 0.5 \\
+MinPol1 & 150 & 0.09 & 0 & 0.09 \\
+MinPol7 & 1\,623 & 3.085 & 6 & 3.085 \\
+MinPol11 & 2\,073\,598 & 16.384$^{*}$ & 23 & 10.349 \\
+MinPol19 & 2\,618\,992 & 35.696$^{*}$ & 106 & 19.603 \\
+\end{tabular}
+\end{center}
+{\small $^{*}$Mejor valor al agotar el tiempo, sin prueba de optimalidad. Los nodos de Gecode se
+cuentan hasta agotar el tiempo y varían según la máquina y la corrida. Los contadores de Gist
+son un poco distintos de los de \texttt{minizinc -s} (105 frente a 103 nodos en el ejemplo).}
+
+Gecode no usa la relajación lineal: propaga restricciones y solo poda cuando los dominios
+muestran que no puede mejorar la incumbente. Por eso su árbol crece muy rápido con el tamaño y,
+con 60 s, no prueba el óptimo en \texttt{MinPol11} ni en \texttt{MinPol19}.
+CBC obtiene cotas de la relajación lineal, reforzadas con cortes, y cierra los casos pequeños
+en la raíz (0 nodos) y los demás con decenas o pocos cientos de nodos.

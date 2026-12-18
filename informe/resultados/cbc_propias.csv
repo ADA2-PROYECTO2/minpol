@@ -1,0 +1,6 @@
+instancia,solver,esperado,obtenido,estado,tiempo_s
+MiInstancia1,cbc,8.645,8.6450,OPTIMO,0.37
+MiInstancia2,cbc,15,15.0000,OPTIMO,0.60
+MiInstancia3,cbc,97.604,97.6040,OPTIMO,0.72
+MiInstancia4,cbc,325.723,325.7230,OPTIMO,19.98
+MiInstancia5,cbc,605.278,605.2780,OPTIMO,52.73
