@@ -1,0 +1,6 @@
+instancia,solver,esperado,obtenido,estado,tiempo_s
+MiInstancia1,gecode,8.645,14.3110,SIN_PRUEBA,60.03
+MiInstancia2,gecode,15,,SIN_SOLUCION,60.03
+MiInstancia3,gecode,97.604,,SIN_SOLUCION,60.06
+MiInstancia4,gecode,325.723,,SIN_SOLUCION,60.10
+MiInstancia5,gecode,605.278,,SIN_SOLUCION,60.31
