@@ -1,8 +1,13 @@
 const $ = (id) => document.getElementById(id);
 
-const lista = (texto, conv) => texto.split(",").map((t) => t.trim()).filter(Boolean).map(conv);
+const lista = (texto) => texto.split(",").map((t) => t.trim()).filter(Boolean);
 
-function dibujarCostos(c) {
+// Lo escrito en la matriz se guarda aparte para no perderlo al cambiar m.
+let costos = [];
+let ejecutando = false;
+let revision = 0;
+
+function dibujarCostos() {
   const m = parseInt($("m").value) || 0;
   $("costos").innerHTML = "";
   for (let i = 0; i < m; i++) {
@@ -11,39 +16,47 @@ function dibujarCostos(c) {
       const input = document.createElement("input");
       input.type = "number";
       input.step = "any";
-      input.value = c && c[i] && c[i][j] !== undefined ? c[i][j] : 0;
+      input.value = costos[i]?.[j] ?? 0;
+      input.addEventListener("input", () => ((costos[i] ??= [])[j] = input.value));
       fila.insertCell().appendChild(input);
     }
   }
 }
 
-function leerCostos() {
-  return [...$("costos").rows].map((f) => [...f.querySelectorAll("input")].map((i) => parseFloat(i.value) || 0));
-}
-
 function cargarDatos(d) {
   ["n", "m", "ct", "max_movs"].forEach((k) => ($(k).value = d[k]));
   ["p", "v", "ce"].forEach((k) => ($(k).value = d[k].join(",")));
-  dibujarCostos(d.c);
+  costos = d.c;
+  dibujarCostos();
+  revisar();
 }
 
+// Se envía el texto tal cual: convertir y validar es cosa de Python.
 function leerDatos() {
   return {
-    n: parseInt($("n").value),
-    m: parseInt($("m").value),
-    p: lista($("p").value, (t) => parseInt(t)),
-    v: lista($("v").value, parseFloat),
-    ce: lista($("ce").value, parseFloat),
-    c: leerCostos(),
-    ct: parseFloat($("ct").value),
-    max_movs: parseInt($("max_movs").value),
+    n: $("n").value,
+    m: $("m").value,
+    p: lista($("p").value),
+    v: lista($("v").value),
+    ce: lista($("ce").value),
+    c: [...$("costos").rows].map((f) => [...f.querySelectorAll("input")].map((i) => i.value)),
+    ct: $("ct").value,
+    max_movs: $("max_movs").value,
   };
 }
 
-function validar(d) {
-  if (![d.p, d.v, d.ce].every((a) => a.length === d.m)) return "p, v y ce deben tener m valores.";
-  if (d.p.reduce((a, b) => a + b, 0) !== d.n) return "La suma de p debe ser n.";
-  return null;
+function habilitar(valida) {
+  $("btn-ejecutar").disabled = !valida || ejecutando;
+  $("btn-guardar").disabled = !valida;
+}
+
+async function revisar() {
+  const actual = ++revision;
+  habilitar(false);
+  const { error } = await pywebview.api.validar(leerDatos());
+  if (actual !== revision) return; // llegó tarde: ya se escribió otra cosa
+  $("errores").textContent = error || "";
+  habilitar(!error);
 }
 
 function mostrar(r) {
@@ -62,7 +75,8 @@ function mostrar(r) {
   $("tiempo").textContent = r.tiempo.toFixed(2);
 }
 
-$("m").addEventListener("change", () => dibujarCostos(leerCostos()));
+$("m").addEventListener("input", dibujarCostos);
+$("entrada").addEventListener("input", revisar);
 
 $("btn-cargar").addEventListener("click", async () => {
   const datos = await pywebview.api.abrir_dialogo();
@@ -70,16 +84,21 @@ $("btn-cargar").addEventListener("click", async () => {
   if (datos) cargarDatos(datos);
 });
 
+$("btn-guardar").addEventListener("click", async () => {
+  const r = await pywebview.api.guardar_mpl(leerDatos());
+  if (r?.error) $("errores").textContent = r.error;
+});
+
 $("btn-ejecutar").addEventListener("click", async () => {
-  const datos = leerDatos();
-  const problema = validar(datos);
-  if (problema) return mostrar({ error: problema });
+  ejecutando = true;
   $("btn-ejecutar").disabled = true;
   try {
-    mostrar(await pywebview.api.ejecutar(datos, $("solver").value));
+    mostrar(await pywebview.api.ejecutar(leerDatos(), $("solver").value));
   } finally {
-    $("btn-ejecutar").disabled = false;
+    ejecutando = false;
+    revisar();
   }
 });
 
-dibujarCostos(null);
+dibujarCostos();
+window.addEventListener("pywebviewready", revisar);

@@ -7,7 +7,7 @@
 </head>
 <body>
 <h1>MinPol: minimizar la polarización</h1>
-<section>
+<section id="entrada">
   <h2>Entrada</h2>
   <button id="btn-cargar">Cargar archivo</button>
   <div class="grid">
@@ -21,6 +21,8 @@
   <label>ce (costos extra) <input id="ce" type="text"></label>
   <h3>Costos de desplazamiento</h3>
   <table id="costos"></table>
+  <p id="errores" class="error" role="alert"></p>
+  <button id="btn-guardar" disabled>Guardar como .mpl</button>
 </section>
 <section>
   <label>Solver
@@ -30,7 +32,7 @@
       <option>highs</option>
     </select>
   </label>
-  <button id="btn-ejecutar">Ejecutar</button>
+  <button id="btn-ejecutar" disabled>Ejecutar</button>
 </section>
 <section id="resultados" hidden>
   <h2>Resultados</h2>
